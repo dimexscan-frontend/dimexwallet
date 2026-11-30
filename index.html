@@ -8276,5 +8276,68 @@ function openWalletDetailsScreen() {
 
 
 
+
+<style id="dimex-modal-click-fix">
+.modal-backdrop.open {
+  display: flex !important;
+  z-index: 99999 !important;
+  pointer-events: auto !important;
+}
+.modal-backdrop.open .modal-sheet,
+.modal-backdrop.open .modal-sheet * {
+  pointer-events: auto !important;
+}
+.modal-backdrop.open .modal-sheet {
+  position: relative !important;
+  z-index: 100000 !important;
+}
+body.dimex-modal-lock .screen,
+body.dimex-modal-lock #bottom-nav {
+  pointer-events: none !important;
+}
+</style>
+<script id="dimex-modal-click-fix-js">
+(() => {
+  const _openModal = window.openModal;
+  if (typeof _openModal === "function" && !_openModal.__dimexClickFix) {
+    window.openModal = function(htmlContent) {
+      document.body.classList.add("dimex-modal-lock");
+      const r = _openModal.apply(this, arguments);
+      const sheet = document.getElementById("modal-sheet");
+      const bd = document.getElementById("modal-backdrop");
+      if (bd) {
+        bd.style.display = "flex";
+        bd.style.visibility = "visible";
+        bd.style.zIndex = "99999";
+        bd.style.pointerEvents = "auto";
+        bd.classList.add("open");
+      }
+      if (sheet) {
+        sheet.style.position = "relative";
+        sheet.style.zIndex = "100000";
+        sheet.style.pointerEvents = "auto";
+      }
+      return r;
+    };
+    window.openModal.__dimexClickFix = true;
+  }
+
+  const _closeModal = window.closeModal;
+  if (typeof _closeModal === "function" && !_closeModal.__dimexClickFix) {
+    window.closeModal = function() {
+      const r = _closeModal.apply(this, arguments);
+      setTimeout(() => {
+        const bd = document.getElementById("modal-backdrop");
+        if (!bd || !bd.classList.contains("open")) {
+          document.body.classList.remove("dimex-modal-lock");
+        }
+      }, 120);
+      return r;
+    };
+    window.closeModal.__dimexClickFix = true;
+  }
+})();
+</script>
+
 </body>
 </html>
