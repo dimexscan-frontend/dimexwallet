@@ -1,0 +1,8 @@
+*.bak*
+*.tmp
+*.log
+.env
+.env.*
+registry-export.json
+wallet/registry-export.json
+node_modules/
