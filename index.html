@@ -8449,6 +8449,46 @@ body.dimex-modal-lock #bottom-nav {
   const inputEl = () => document.getElementById("dimex-standalone-pin-input");
   const circlesEl = () => Array.from(document.querySelectorAll("#dimex-pin-circle-row .dimex-pin-circle"));
 
+  function restoreBottomNavNow() {
+    document.body.classList.remove("dimex-modal-lock");
+    const bd = document.getElementById("modal-backdrop");
+    const sheet = document.getElementById("modal-sheet");
+    if (sheet && (!bd || !bd.classList.contains("open"))) {
+      sheet.style.transform = "none";
+      sheet.style.transition = "none";
+    }
+    if (bd && !bd.classList.contains("open")) {
+      bd.style.display = "none";
+      bd.style.pointerEvents = "none";
+    }
+    const nav = document.getElementById("bottom-nav");
+    if (nav) {
+      nav.style.display = "flex";
+      nav.style.visibility = "visible";
+      nav.style.opacity = "1";
+      nav.style.pointerEvents = "auto";
+      nav.style.transform = "none";
+      nav.style.zIndex = "9990";
+    }
+  }
+
+  function forceWalletHomeAndNavVisible() {
+    restoreBottomNavNow();
+    const detailScreen = document.getElementById("screen-wallet-detail");
+    if (detailScreen) {
+      detailScreen.classList.remove("active");
+      detailScreen.style.display = "none";
+    }
+    const homeScreen = document.getElementById("screen-wallet") || document.getElementById("screen-home");
+    if (homeScreen) {
+      homeScreen.classList.add("active");
+      homeScreen.style.display = "block";
+      homeScreen.style.visibility = "visible";
+      homeScreen.style.opacity = "1";
+    }
+    restoreBottomNavNow();
+  }
+
   function closePinScreen() {
     const sc = screenEl();
     const inp = inputEl();
@@ -8459,6 +8499,7 @@ body.dimex-modal-lock #bottom-nav {
       sc.setAttribute("aria-hidden", "true");
     }
     busy = false;
+    restoreBottomNavNow();
   }
 
   function openPinScreen(verifyFn, cancelFn) {
@@ -8508,8 +8549,32 @@ body.dimex-modal-lock #bottom-nav {
       const cb = activeCancel;
       closePinScreen();
       if (typeof cb === "function") cb();
+      return;
     }
-  });
+
+    const btn = e.target && e.target.closest ? e.target.closest("button") : null;
+    if (!btn) return;
+    const inDetailOrSheet = btn.closest("#screen-wallet-detail, [id*='wallet-detail'], .modal-sheet");
+    const txt = String(btn.textContent || "").trim();
+    const oc = String(btn.getAttribute("onclick") || "");
+    if (inDetailOrSheet && (txt === "←" || txt === "Back" || /wallet-detail|closeModal|back/i.test(oc))) {
+      forceWalletHomeAndNavVisible();
+      setTimeout(forceWalletHomeAndNavVisible, 50);
+      setTimeout(forceWalletHomeAndNavVisible, 180);
+    }
+  }, true);
+
+  if (typeof window.closeModal === "function" && !window.closeModal.__dimexNavSafe) {
+    const prevClose = window.closeModal;
+    window.closeModal = function(...args) {
+      const res = prevClose.apply(this, args);
+      restoreBottomNavNow();
+      setTimeout(restoreBottomNavNow, 60);
+      setTimeout(restoreBottomNavNow, 180);
+      return res;
+    };
+    window.closeModal.__dimexNavSafe = true;
+  }
 
   window.openPinUnlockModalForWallet = function(walletId, onDone) {
     const w = (typeof state !== "undefined" && Array.isArray(state.wallets))
@@ -8559,9 +8624,13 @@ body.dimex-modal-lock #bottom-nav {
       onCancel
     );
   };
+
+  setInterval(restoreBottomNavNow, 500);
 })();
 </script>
 
 
 </body>
 </html>
+
+  
