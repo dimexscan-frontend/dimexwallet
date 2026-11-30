@@ -1,0 +1,27 @@
+name: Build Dimex Wallet UI
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Assemble build artifact in dist/
+        run: |
+          rm -rf dist
+          mkdir -p dist
+          cp -r index.html assets net-logos token-data dist/
+          test -s dist/index.html
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dimex-wallet-build
+          path: dist/
+          if-no-files-found: error
