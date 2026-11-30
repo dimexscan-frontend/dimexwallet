@@ -7744,7 +7744,7 @@ function openWalletDetailsScreen() {
     }
   }, true);
 
-  window.addEventListener("popstate", (e) => {
+    window.addEventListener("popstate", (e) => {
     if (!isAddNetworkOpen()) return;
     blockAddTokenUntil = Date.now() + 1500;
     e.preventDefault();
@@ -7752,36 +7752,6 @@ function openWalletDetailsScreen() {
     e.stopImmediatePropagation();
     showManageCoinsDirect();
   }, true);
-
-  // Guarded 6-digit PIN unlock trigger (skips when modal/screen flow is active)
-  let pinPromptLock = 0;
-  function triggerPinUnlockIfConfigured() {
-    if (Date.now() < pinPromptLock) return;
-    try {
-      const backdrop = document.getElementById("modal-backdrop");
-      if (backdrop && (backdrop.classList.contains("open") || getComputedStyle(backdrop).display !== "none")) {
-        return;
-      }
-      if (typeof state !== "object" || !state) return;
-      const pinMap = state.pinByWallet || {};
-      const walletId = state.activeWalletId || Object.keys(pinMap)[0];
-      if (!walletId || !pinMap[walletId]) return;
-      if (typeof window.openPinUnlockModalForWallet === "function") {
-        pinPromptLock = Date.now() + 1500;
-        window.openPinUnlockModalForWallet(walletId);
-      }
-    } catch (_) {}
-  }
-
-  window.addEventListener("load", () => {
-    setTimeout(triggerPinUnlockIfConfigured, 250);
-  });
-
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") {
-      setTimeout(triggerPinUnlockIfConfigured, 200);
-    }
-  });
 })();
 </script>
 
@@ -7804,6 +7774,7 @@ function openWalletDetailsScreen() {
       return fallback;
     }
   }
+
 
   function saveJson(key, val) {
     try {
