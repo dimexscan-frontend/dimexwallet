@@ -8364,5 +8364,233 @@ body.dimex-modal-lock #bottom-nav {
 }
 </style>
 
+  <style id="dimex-standalone-pin-style">
+#dimex-standalone-pin-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 200000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at top, #1d0d10 0%, #090607 72%);
+}
+#dimex-standalone-pin-screen.active {
+  display: flex;
+}
+.dimex-pin-card {
+  width: 100%;
+  max-width: 380px;
+  padding: 28px 20px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #261216 0%, #140a0c 100%);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
+  text-align: center;
+}
+.dimex-pin-heading {
+  margin: 0 0 18px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #fecaca;
+  letter-spacing: 0.3px;
+}
+.dimex-pin-circles {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.dimex-pin-circle {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.8px solid rgba(252, 165, 165, 0.55);
+  background: transparent;
+  transition: all 0.12s ease;
+}
+.dimex-pin-circle.filled {
+  background: #f87171;
+  border-color: #f87171;
+  box-shadow: 0 0 10px rgba(248, 113, 113, 0.55);
+}
+.dimex-pin-input {
+  width: 210px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  background: rgba(248, 113, 113, 0.10);
+  color: #fff1f2;
+  font-size: 20px;
+  letter-spacing: 8px;
+  text-align: center;
+  outline: none;
+}
+.dimex-pin-input:focus {
+  border-color: #fca5a5;
+  background: rgba(248, 113, 113, 0.16);
+}
+.dimex-pin-back {
+  margin-top: 16px;
+  background: rgba(248, 113, 113, 0.12);
+  color: #fecaca;
+  border: 1px solid rgba(248, 113, 113, 0.3);
+  border-radius: 999px;
+  padding: 6px 16px;
+  font-size: 12px;
+  cursor: pointer;
+}
+</style>
+
+<div id="dimex-standalone-pin-screen" aria-hidden="true">
+  <div class="dimex-pin-card">
+    <h3 class="dimex-pin-heading">6-Digit Password</h3>
+    <div id="dimex-pin-circle-row" class="dimex-pin-circles">
+      <span class="dimex-pin-circle"></span>
+      <span class="dimex-pin-circle"></span>
+      <span class="dimex-pin-circle"></span>
+      <span class="dimex-pin-circle"></span>
+      <span class="dimex-pin-circle"></span>
+      <span class="dimex-pin-circle"></span>
+    </div>
+    <input
+      id="dimex-standalone-pin-input"
+      class="dimex-pin-input"
+      type="password"
+      inputmode="numeric"
+      maxlength="6"
+      placeholder="••••••"
+      autocomplete="off"
+    />
+    <div>
+      <button type="button" id="dimex-pin-cancel-btn" class="dimex-pin-back">Back</button>
+    </div>
+  </div>
+</div>
+
+<script id="dimex-standalone-pin-js">
+(() => {
+  let activeVerifier = null;
+  let activeCancel = null;
+  let busy = false;
+
+  const screenEl = () => document.getElementById("dimex-standalone-pin-screen");
+  const inputEl = () => document.getElementById("dimex-standalone-pin-input");
+  const circlesEl = () => Array.from(document.querySelectorAll("#dimex-pin-circle-row .dimex-pin-circle"));
+
+  function closePinScreen() {
+    const sc = screenEl();
+    const inp = inputEl();
+    if (inp) inp.value = "";
+    circlesEl().forEach((c) => c.classList.remove("filled"));
+    if (sc) {
+      sc.classList.remove("active");
+      sc.setAttribute("aria-hidden", "true");
+    }
+    busy = false;
+  }
+
+  function openPinScreen(verifyFn, cancelFn) {
+    activeVerifier = verifyFn;
+    activeCancel = cancelFn;
+    busy = false;
+
+    const sc = screenEl();
+    const inp = inputEl();
+    if (!sc || !inp) return;
+
+    inp.value = "";
+    circlesEl().forEach((c) => c.classList.remove("filled"));
+    sc.classList.add("active");
+    sc.setAttribute("aria-hidden", "false");
+
+    setTimeout(() => {
+      inp.focus();
+    }, 40);
+  }
+
+  document.addEventListener("input", async (e) => {
+    const inp = inputEl();
+    if (!inp || e.target !== inp || busy) return;
+
+    const digits = inp.value.replace(/[^0-9]/g, "").slice(0, 6);
+    inp.value = digits;
+    circlesEl().forEach((c, idx) => c.classList.toggle("filled", idx < digits.length));
+
+    if (digits.length === 6 && typeof activeVerifier === "function") {
+      busy = true;
+      const done = await activeVerifier(digits);
+      if (done) {
+        closePinScreen();
+      } else {
+        busy = false;
+        inp.value = "";
+        circlesEl().forEach((c) => c.classList.remove("filled"));
+        if (typeof showToast === "function") showToast("Invalid 6-digit password");
+        setTimeout(() => inp.focus(), 40);
+      }
+    }
+  });
+
+  document.addEventListener("click", (e) => {
+    if (e.target && e.target.id === "dimex-pin-cancel-btn") {
+      const cb = activeCancel;
+      closePinScreen();
+      if (typeof cb === "function") cb();
+    }
+  });
+
+  window.openPinUnlockModalForWallet = function(walletId, onDone) {
+    const w = (typeof state !== "undefined" && Array.isArray(state.wallets))
+      ? state.wallets.find((item) => item.walletId === walletId)
+      : null;
+    if (!w) return;
+
+    openPinScreen(
+      async (code) => {
+        const ok = (typeof verifyWalletPin === "function") ? await verifyWalletPin(w.walletId, code) : true;
+        if (!ok) return false;
+        if (typeof state !== "undefined" && state.unlockedWallets && typeof state.unlockedWallets === "object") {
+          state.unlockedWallets[w.walletId] = true;
+        }
+        if (typeof persistClientState === "function") persistClientState();
+        if (typeof onDone === "function") onDone();
+        return true;
+      },
+      null
+    );
+  };
+
+  window.require6DigitPinForTransaction = function(onVerified, onCancel) {
+    const w = (typeof getActiveWallet === "function") ? getActiveWallet() : null;
+    if (!w) {
+      if (typeof showToast === "function") showToast("No active wallet found");
+      if (typeof onCancel === "function") onCancel();
+      return;
+    }
+
+    const savedPin = (typeof state !== "undefined" && state.pinByWallet) ? state.pinByWallet[w.walletId] : null;
+    if (!savedPin) {
+      if (typeof state !== "undefined") state.pendingWalletRecord = w;
+      if (typeof goToSet6DigitPin === "function") goToSet6DigitPin();
+      if (typeof showToast === "function") showToast("Set your 6-digit password first");
+      if (typeof onCancel === "function") onCancel();
+      return;
+    }
+
+    openPinScreen(
+      async (code) => {
+        const ok = (typeof verifyWalletPin === "function") ? await verifyWalletPin(w.walletId, code) : true;
+        if (!ok) return false;
+        if (typeof onVerified === "function") onVerified();
+        return true;
+      },
+      onCancel
+    );
+  };
+})();
+</script>
+
+
 </body>
 </html>
