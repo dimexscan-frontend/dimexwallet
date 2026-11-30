@@ -8449,7 +8449,7 @@ body.dimex-modal-lock #bottom-nav {
   const inputEl = () => document.getElementById("dimex-standalone-pin-input");
   const circlesEl = () => Array.from(document.querySelectorAll("#dimex-pin-circle-row .dimex-pin-circle"));
 
-  function restoreBottomNavNow() {
+    function restoreBottomNavNow() {
     document.body.classList.remove("dimex-modal-lock");
     const bd = document.getElementById("modal-backdrop");
     const sheet = document.getElementById("modal-sheet");
@@ -8463,7 +8463,16 @@ body.dimex-modal-lock #bottom-nav {
     }
     const nav = document.getElementById("bottom-nav");
     if (nav) {
+      nav.style.position = "fixed";
+      nav.style.left = "0";
+      nav.style.right = "0";
+      nav.style.bottom = "0";
+      nav.style.width = "100%";
+      nav.style.maxWidth = "100%";
+      nav.style.margin = "0";
       nav.style.display = "flex";
+      nav.style.justifyContent = "space-around";
+      nav.style.alignItems = "center";
       nav.style.visibility = "visible";
       nav.style.opacity = "1";
       nav.style.pointerEvents = "auto";
@@ -8471,6 +8480,7 @@ body.dimex-modal-lock #bottom-nav {
       nav.style.zIndex = "9990";
     }
   }
+
 
   function forceWalletHomeAndNavVisible() {
     restoreBottomNavNow();
