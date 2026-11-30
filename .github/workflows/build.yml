@@ -1,27 +1,88 @@
-name: Build Dimex Wallet UI
+name: DimeX Wallet Build and Validate
 
 on:
   push:
     branches: [ main ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
-  build:
+  validate-and-build:
+    name: Validate and Build
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Assemble build artifact in dist/
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check JavaScript Syntax (if any .js files exist)
+        shell: bash
         run: |
-          rm -rf dist
+          JS_FILES=$(find . -maxdepth 4 -not -path './.git*' -not -path './dist*' -type f -name '*.js')
+          if [ -n "$JS_FILES" ]; then
+            echo "$JS_FILES" | while IFS= read -r file; do
+              node --check "$file" || exit 1
+              echo "JS OK: $file"
+            done
+          else
+            echo "No standalone .js files (inline scripts in index.html)"
+          fi
+
+      - name: Validate JSON and XML Files
+        run: |
+          python3 - <<'PY'
+          import json
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          for p in Path(".").rglob("*.json"):
+              if ".git" not in p.parts and "dist" not in p.parts:
+                  json.loads(p.read_text(encoding="utf-8"))
+                  print("JSON OK:", p)
+
+          for p in Path(".").rglob("*.xml"):
+              if ".git" not in p.parts and "dist" not in p.parts:
+                  ET.parse(p)
+                  print("XML OK:", p)
+          PY
+
+      - name: Validate index.html Structure and Core Flows
+        run: |
+          test -s index.html
+          python3 - <<'PY'
+          from pathlib import Path
+
+          html = Path("index.html").read_text(encoding="utf-8", errors="replace")
+          required_markers = [
+              "screen-wallet-details",
+              "openCreateFlow",
+              "pin-boxes",
+              "verifyWalletPin",
+          ]
+          for m in required_markers:
+              assert m in html, f"Missing marker in index.html: {m}"
+              print("HTML marker OK:", m)
+          PY
+
+      - name: Prepare Build Output and Archive
+        run: |
+          rm -rf dist dimex-wallet-build.tar.gz
           mkdir -p dist
           cp -r index.html assets net-logos token-data dist/
-          test -s dist/index.html
+          tar -czf dimex-wallet-build.tar.gz -C dist .
+          echo "Build artifact prepared: dimex-wallet-build.tar.gz"
 
-      - name: Upload build artifact
+      - name: Upload Build Artifact
         uses: actions/upload-artifact@v4
         with:
           name: dimex-wallet-build
-          path: dist/
-          if-no-files-found: error
+          path: |
+            dist/
+            dimex-wallet-build.tar.gz
+          retention-days: 30
