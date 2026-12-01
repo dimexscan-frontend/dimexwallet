@@ -6576,6 +6576,7 @@ function openWalletDetailsScreen() {
   const NET_STORE_KEY = "dimex_network_store_v1";
   const screenStack = [];
   let isPopstateNav = false;
+  let isInternalScreenSwitch = false;
 
   function loadNetStore() {
     try {
@@ -6619,23 +6620,30 @@ function openWalletDetailsScreen() {
     if (!targetId) return false;
     const target = document.getElementById(targetId);
     if (!target) return false;
-    hideAllModals();
-    document.querySelectorAll(".screen").forEach((s) => {
-      s.classList.remove("active");
-      s.style.display = "none";
-    });
-    target.classList.add("active");
-    target.style.display = "block";
-    if (typeof window.currentScreen !== "undefined") {
-      try { window.currentScreen = targetId; } catch (_) {}
+    isInternalScreenSwitch = true;
+    try {
+      hideAllModals();
+      document.querySelectorAll(".screen").forEach((s) => {
+        s.classList.remove("active");
+        s.style.display = "none";
+      });
+      target.classList.add("active");
+      target.style.display = "block";
+      if (typeof window.currentScreen !== "undefined") {
+        try { window.currentScreen = targetId; } catch (_) {}
+      }
+      return true;
+    } finally {
+      setTimeout(() => { isInternalScreenSwitch = false; }, 20);
     }
-    return true;
   }
 
   function navigateToScreen(targetId, opts = {}) {
     const cur = getActiveScreenId();
-    if (!opts.isBack && !isPopstateNav && cur && cur !== targetId) {
-      screenStack.push(cur);
+    if (!opts.isBack && !isPopstateNav && !isInternalScreenSwitch && cur && cur !== targetId) {
+      if (screenStack[screenStack.length - 1] !== cur) {
+        screenStack.push(cur);
+      }
       try {
         history.pushState({ dimexScreen: targetId, prevScreen: cur, ts: Date.now() }, "", window.location.href);
       } catch (_) {}
@@ -6686,8 +6694,10 @@ function openWalletDetailsScreen() {
     const origShowScreen = window.showScreen;
     const wrappedShowScreen = function(screenId, ...rest) {
       const prev = getActiveScreenId();
-      if (!isPopstateNav && prev && prev !== screenId) {
-        screenStack.push(prev);
+      if (!isPopstateNav && !isInternalScreenSwitch && prev && prev !== screenId) {
+        if (screenStack[screenStack.length - 1] !== prev) {
+          screenStack.push(prev);
+        }
         try {
           history.pushState({ dimexScreen: screenId, prevScreen: prev, ts: Date.now() }, "", window.location.href);
         } catch (_) {}
@@ -6856,7 +6866,7 @@ function openWalletDetailsScreen() {
 
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || `net-${Date.now()}`;
     const netId = chainIdVal ? `${slug}-${chainIdVal}` : slug;
-    const coinKey = `${netId}:${symbol}`;
+    const coinKey = `net:${netId}:${symbol}`;
 
     const netRecord = {
       id: netId,
@@ -6966,6 +6976,7 @@ function openWalletDetailsScreen() {
   }, true);
 })();
 </script>
+
 <script id="dimex-full-ui-nav-center-modal">
 (() => {
   const navHistory = [];
