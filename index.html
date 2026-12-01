@@ -6970,6 +6970,7 @@ function openWalletDetailsScreen() {
 (() => {
   const navHistory = [];
   let handlingPop = false;
+  let dashboardUnlocked = false;
 
   function purgeModalsAndOverlays() {
     const backdrop = document.getElementById("modal-backdrop");
@@ -6986,6 +6987,42 @@ function openWalletDetailsScreen() {
   function currentScreenId() {
     const act = document.querySelector("section.screen.active");
     return act && act.id ? act.id : "screen-wallet";
+  }
+
+  function isSeedOrOnboardingScreen(sec) {
+    if (!sec) return false;
+    const id = String(sec.id || "").toLowerCase();
+    const title = String(sec.getAttribute("data-title") || "").toLowerCase();
+    const txt = String(sec.textContent || "").toLowerCase();
+
+    if (/seed|mnemonic|recovery|phrase|backup|welcome|onboarding|create-wallet|terms|pin|otp/i.test(id)) {
+      return true;
+    }
+    if (/seed|mnemonic|recovery phrase|secret phrase|12 words|24 words|terms/i.test(title)) {
+      return true;
+    }
+    if (!dashboardUnlocked && /seed|recovery phrase|secret phrase|backup phrase|words/i.test(txt)) {
+      return true;
+    }
+    return false;
+  }
+
+  function hasDashboardBeenReached() {
+    if (dashboardUnlocked) return true;
+    if (document.querySelector("#screen-wallet.active")) {
+      dashboardUnlocked = true;
+      return true;
+    }
+    try {
+      if (
+        localStorage.getItem("dimex_wallet_unlocked") === "1" ||
+        localStorage.getItem("dimex_dashboard_ready") === "1"
+      ) {
+        dashboardUnlocked = true;
+        return true;
+      }
+    } catch (_) {}
+    return false;
   }
 
   function showOnlyScreen(targetId, recordStack = true) {
@@ -7011,10 +7048,20 @@ function openWalletDetailsScreen() {
     target.classList.add("active");
     target.style.display = "block";
 
-    if (targetId === "screen-manage-coins" && typeof window.renderManageCoinsList === "function") {
+    if (targetId === "screen-wallet") {
+      dashboardUnlocked = true;
+      try {
+        localStorage.setItem("dimex_wallet_unlocked", "1");
+        localStorage.setItem("dimex_dashboard_ready", "1");
+      } catch (_) {}
+      if (typeof window.renderWalletHome === "function") {
+        try { window.renderWalletHome(); } catch (_) {}
+      }
+      if (typeof syncScreenHeaders === "function") {
+        try { syncScreenHeaders(); } catch (_) {}
+      }
+    } else if (targetId === "screen-manage-coins" && typeof window.renderManageCoinsList === "function") {
       try { window.renderManageCoinsList(); } catch (_) {}
-    } else if (targetId === "screen-wallet" && typeof window.renderWalletHome === "function") {
-      try { window.renderWalletHome(); } catch (_) {}
     }
     return true;
   }
@@ -7049,17 +7096,22 @@ function openWalletDetailsScreen() {
     showOnlyScreen("screen-wallet", false);
   }
 
-  // Ensure every non-home screen has both Back (<-) and Home (home icon) buttons
+  // Ensure every non-home screen has Back (<-), and Home (⌂) only after Dashboard is reached (never on Seed/Onboarding)
   function syncScreenHeaders() {
+    hasDashboardBeenReached();
+
     document.querySelectorAll("section.screen").forEach((sec) => {
       if (!sec || sec.id === "screen-wallet") return;
+
+      const skipHome = isSeedOrOnboardingScreen(sec) || !hasDashboardBeenReached();
       let bar = sec.querySelector(".top-bar");
       if (!bar) {
         bar = document.createElement("div");
         bar.className = "top-bar";
         bar.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;";
-        const title = sec.getAttribute("data-title") || sec.id.replace(/^screen-/, "").replace(/-/g, " ").replace(/\w/g, (m) => m.toUpperCase());
-        bar.innerHTML = `<button type="button" class="icon-btn" data-d-back="1" title="Back">←</button><h3 style="margin:0;font-size:17px;text-align:center;flex:1;">${title}</h3><button type="button" class="icon-btn" data-d-home="1" title="Home">⌂</button>`;
+        const title = sec.getAttribute("data-title") || sec.id.replace(/^screen-/, "").replace(/-/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
+        const homeHtml = skipHome ? "" : `<button type="button" class="icon-btn" data-d-home="1" title="Home">⌂</button>`;
+        bar.innerHTML = `<button type="button" class="icon-btn" data-d-back="1" title="Back">←</button><h3 style="margin:0;font-size:17px;text-align:center;flex:1;">${title}</h3>${homeHtml}`;
         sec.insertBefore(bar, sec.firstChild);
         return;
       }
@@ -7080,7 +7132,9 @@ function openWalletDetailsScreen() {
         backBtn.setAttribute("data-d-back", "1");
       }
 
-      if (!homeBtn) {
+      if (skipHome) {
+        if (homeBtn) homeBtn.remove();
+      } else if (!homeBtn) {
         homeBtn = document.createElement("button");
         homeBtn.type = "button";
         homeBtn.className = "icon-btn";
@@ -7093,6 +7147,7 @@ function openWalletDetailsScreen() {
       }
     });
   }
+
 
     function openCenteredActionModal() {
     purgeModalsAndOverlays();
