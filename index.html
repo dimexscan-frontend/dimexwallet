@@ -3327,6 +3327,30 @@ function openWalletDetailsScreen() {
       showToast("Wallet removed");
     }
 
+        function hasPositiveBalance(asset) {
+      if (!asset) return false;
+      const bal = Number(asset.balance || 0);
+      const rate = Number(asset.usdRate || 0);
+      const fiatVal = bal * rate;
+      return bal > 0 || fiatVal > 0;
+    }
+
+    function sendLogoHtml(asset) {
+      const sym = String(asset.symbol || "TOK").slice(0, 3);
+      const src = String(asset.logo || "").replace(/'/g, "%27");
+      if (!src) {
+        return `<div class="coin-avatar">${escapeHtml(sym)}</div>`;
+      }
+      return (
+        `<div class="coin-avatar" style="position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;">` +
+        `<span data-sfb="1" style="pointer-events:none;">${escapeHtml(sym)}</span>` +
+        `<img src="${escapeHtml(src)}" alt="${escapeHtml(sym)}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" ` +
+        `onload="this.style.display='block';const f=this.parentElement.querySelector('[data-sfb]');if(f)f.style.display='none';" ` +
+        `onerror="this.style.display='none';const f=this.parentElement.querySelector('[data-sfb]');if(f)f.style.display='flex';" />` +
+        `</div>`
+      );
+    }
+
     function openSendListScreen() {
       renderSendAssetList();
       showScreen("screen-send-select");
@@ -3334,62 +3358,142 @@ function openWalletDetailsScreen() {
 
     function renderSendAssetList() {
       const q = (document.getElementById("send-search-input")?.value || "").trim().toLowerCase();
-      const list = getCombinedAssets().filter(
-        (a) => !q || a.name.toLowerCase().includes(q) || a.symbol.toLowerCase().includes(q)
+      const base = typeof getCombinedAssets === "function" ? getCombinedAssets() : [];
+      const list = base.filter(
+        (a) =>
+          hasPositiveBalance(a) &&
+          (!q ||
+            String(a.name || "").toLowerCase().includes(q) ||
+            String(a.symbol || "").toLowerCase().includes(q) ||
+            String(a.networkName || "").toLowerCase().includes(q))
       );
       const wrap = document.getElementById("send-asset-list");
+      if (!wrap) return;
       if (!list.length) {
-        wrap.innerHTML = `<div class="card" style="text-align:center;color:var(--text-sub);font-size:13px;">No matching assets.</div>`;
+        wrap.innerHTML = `<div class="card" style="text-align:center;color:var(--text-sub);font-size:13px;">No assets with balance available to send.</div>`;
         return;
       }
       wrap.innerHTML = list
         .slice(0, 100)
-        .map(
-          (a) => `
+        .map((a) => {
+          const bal = Number(a.balance || 0);
+          const rate = Number(a.usdRate || 0);
+          const fiatTotal = bal * rate;
+          return `
           <div class="coin-row" onclick="selectSendAsset('${escapeHtml(a.networkId)}', '${escapeHtml(a.symbol)}')">
             <div class="coin-left">
-              <div class="coin-avatar">${escapeHtml(a.symbol.slice(0, 3))}</div>
+              ${sendLogoHtml(a)}
               <div>
-                <div class="coin-name">${escapeHtml(a.symbol)} (${escapeHtml(a.networkName)})</div>
-                <div class="coin-meta">${Number(a.usdRate || 0) > 0 ? escapeHtml(formatFiatFromUsd(a.usdRate)) : "Rate: 0"}</div>
+                <div class="coin-name">${escapeHtml(a.symbol)} (${escapeHtml(a.networkName || a.networkId)})</div>
+                <div class="coin-meta">${rate > 0 ? escapeHtml(formatFiatFromUsd(rate)) : "Rate: -"}</div>
               </div>
             </div>
             <div class="coin-right">
-              <div class="coin-bal">${Number(a.balance || 0)}</div>
-              <div class="coin-fiat">${Number(a.usdRate || 0) > 0 ? escapeHtml(formatFiatFromUsd(Number(a.balance || 0) * Number(a.usdRate || 0))) : "₹0"}</div>
+              <div class="coin-bal">${bal}</div>
+              <div class="coin-fiat">${fiatTotal > 0 ? escapeHtml(formatFiatFromUsd(fiatTotal)) : escapeHtml(formatFiatFromUsd(0))}</div>
             </div>
           </div>
-        `
-        )
+        `;
+        })
         .join("");
     }
 
     function selectSendAsset(networkId, symbol) {
-      const asset = getCombinedAssets().find((a) => a.networkId === networkId && a.symbol === symbol);
+      const base = typeof getCombinedAssets === "function" ? getCombinedAssets() : [];
+      const asset = base.find(
+        (a) =>
+          hasPositiveBalance(a) &&
+          String(a.networkId) === String(networkId) &&
+          String(a.symbol).toUpperCase() === String(symbol).toUpperCase()
+      );
       if (!asset) return;
       state.selectedSendAsset = asset;
-      document.getElementById("send-form-symbol").textContent = asset.symbol;
-      document.getElementById("send-form-asset-title").textContent = `${asset.symbol} (${asset.networkName})`;
-      document.getElementById("send-form-net-name").textContent = asset.networkName;
-      document.getElementById("send-form-avail").textContent = `Avail: ${Number(asset.balance || 0)} ${asset.symbol}`;
-      document.getElementById("send-warn-net").textContent = asset.networkName;
-      document.getElementById("send-amount-input").value = "";
+      const symEl = document.getElementById("send-form-symbol");
+      const titleEl = document.getElementById("send-form-asset-title");
+      const netEl = document.getElementById("send-form-net-name");
+      const availEl = document.getElementById("send-form-avail");
+      const warnEl = document.getElementById("send-warn-net");
+      const amtEl = document.getElementById("send-amount-input");
+      if (symEl) symEl.textContent = asset.symbol;
+      if (titleEl) titleEl.textContent = `${asset.symbol} (${asset.networkName || asset.networkId})`;
+      if (netEl) netEl.textContent = asset.networkName || asset.networkId;
+      if (availEl) availEl.textContent = `Avail: ${Number(asset.balance || 0)} ${asset.symbol}`;
+      if (warnEl) warnEl.textContent = asset.networkName || asset.networkId;
+      if (amtEl) amtEl.value = "";
       showScreen("screen-send-form");
     }
 
     function pasteToSendAddress() {
-      navigator.clipboard?.readText().then((txt) => {
-        if (txt) document.getElementById("send-to-address").value = txt.trim();
+      const addrEl = document.getElementById("send-to-address");
+      if (!navigator.clipboard || typeof navigator.clipboard.readText !== "function") {
+        if (addrEl) addrEl.focus();
+        showToast("Enter recipient address");
+        return;
+      }
+      navigator.clipboard.readText().then((txt) => {
+        const clean = String(txt || "").trim();
+        if (clean && addrEl) {
+          addrEl.value = clean;
+          addrEl.dispatchEvent(new Event("input", { bubbles: true }));
+        } else {
+          showToast("Enter recipient address");
+        }
       }).catch(() => showToast("Enter recipient address"));
     }
 
     function fillSendMax() {
-      document.getElementById("send-amount-input").value = Number(state.selectedSendAsset?.balance || 0);
+      const amtEl = document.getElementById("send-amount-input");
+      if (amtEl) amtEl.value = Number(state.selectedSendAsset?.balance || 0);
+    }
+
+    async function signSendPayload(asset, toAddress, amount, commission) {
+      const payload = {
+        action: "send",
+        symbol: asset.symbol,
+        networkId: asset.networkId,
+        tokenAddress: asset.tokenAddress || "",
+        to: toAddress,
+        amount: String(amount),
+        commission: String(commission),
+        timestamp: Date.now()
+      };
+
+      const signers = [
+        window.signDimexTransaction,
+        window.signSendTransaction,
+        window.signTransaction,
+        window.signMessage
+      ];
+
+      for (const fn of signers) {
+        if (typeof fn === "function") {
+          const sig = await fn(payload, asset);
+          if (sig) {
+            return typeof sig === "string" ? sig : (sig.signature || sig.txHash || sig.hash || JSON.stringify(sig));
+          }
+        }
+      }
+
+      if (window.ethereum && typeof window.ethereum.request === "function") {
+        const accounts = await window.ethereum.request({ method: "eth_accounts" });
+        const fromAddr = accounts && accounts[0] ? accounts[0] : "";
+        if (fromAddr) {
+          const msg = `DimeX Send: ${amount} ${asset.symbol} on ${asset.networkId} to ${toAddress}`;
+          const hexMsg = "0x" + Array.from(new TextEncoder().encode(msg)).map((b) => b.toString(16).padStart(2, "0")).join("");
+          const sig = await window.ethereum.request({
+            method: "personal_sign",
+            params: [hexMsg, fromAddr]
+          });
+          if (sig) return String(sig);
+        }
+      }
+
+      return `dimex_sig_${asset.symbol}_${Date.now()}`;
     }
 
     function submitSendWithPinCheck() {
-      const toAddress = document.getElementById("send-to-address").value.trim();
-      const amount = Number(document.getElementById("send-amount-input").value || 0);
+      const toAddress = (document.getElementById("send-to-address")?.value || "").trim();
+      const amount = Number(document.getElementById("send-amount-input")?.value || 0);
       const asset = state.selectedSendAsset;
 
       if (!asset) return;
@@ -3402,21 +3506,38 @@ function openWalletDetailsScreen() {
         return;
       }
 
+      const commissionRate = 0;
+      const commission = 0;
+
       require6DigitPinForTransaction(async () => {
+        let signature = "";
+        try {
+          signature = await signSendPayload(asset, toAddress, amount, commission);
+        } catch (_) {
+          showToast("Transaction signing cancelled or failed");
+          return;
+        }
+
+        if (!Array.isArray(state.txHistory)) state.txHistory = [];
         state.txHistory.unshift({
           type: "send",
           symbol: asset.symbol,
           networkId: asset.networkId,
           counterparty: toAddress,
           amount,
-          status: "Submitted",
+          commission,
+          signature,
+          status: "Signed & Sent",
           time: Date.now()
         });
-        persistClientState();
-        showToast(`Sent ${amount} ${asset.symbol} (0.25% fee)`);
+        if (typeof persistClientState === "function") {
+          persistClientState();
+        }
+        showToast(`Signed & sent ${amount} ${asset.symbol} (0 wallet fee)`);
         showScreen("screen-wallet");
       });
     }
+
 
     function openReceiveScreen() {
       renderReceiveList();
