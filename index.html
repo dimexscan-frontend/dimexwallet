@@ -7222,6 +7222,7 @@ function openWalletDetailsScreen() {
   // Remove older conflicting nav listener behavior by overriding with clean stack manager
   const stack = [];
   let inPop = false;
+  let inDisplay = false;
   let lastRecorded = null;
 
   function activeId() {
@@ -7244,26 +7245,31 @@ function openWalletDetailsScreen() {
   function displayScreen(id) {
     const target = document.getElementById(id);
     if (!target) return false;
-    closeOverlaysOnly();
-    document.querySelectorAll("section.screen").forEach((s) => {
-      s.classList.remove("active");
-      s.style.display = "none";
-    });
-    target.classList.add("active");
-    target.style.display = "block";
-    lastRecorded = id;
+    inDisplay = true;
+    try {
+      closeOverlaysOnly();
+      document.querySelectorAll("section.screen").forEach((s) => {
+        s.classList.remove("active");
+        s.style.display = "none";
+      });
+      target.classList.add("active");
+      target.style.display = "block";
+      lastRecorded = id;
 
-    if (id === "screen-manage-coins" && typeof window.renderManageCoinsList === "function") {
-      try { window.renderManageCoinsList(); } catch (_) {}
-    } else if (id === "screen-wallet" && typeof window.renderWalletHome === "function") {
-      try { window.renderWalletHome(); } catch (_) {}
+      if (id === "screen-manage-coins" && typeof window.renderManageCoinsList === "function") {
+        try { window.renderManageCoinsList(); } catch (_) {}
+      } else if (id === "screen-wallet" && typeof window.renderWalletHome === "function") {
+        try { window.renderWalletHome(); } catch (_) {}
+      }
+      return true;
+    } finally {
+      setTimeout(() => { inDisplay = false; }, 20);
     }
-    return true;
   }
 
   function pushCurrentToStack(nextId) {
     const cur = activeId();
-    if (!inPop && cur && nextId && cur !== nextId) {
+    if (!inPop && !inDisplay && cur && nextId && cur !== nextId) {
       if (stack[stack.length - 1] !== cur) {
         stack.push(cur);
       }
@@ -7320,11 +7326,13 @@ function openWalletDetailsScreen() {
   if (typeof window.showScreen === "function" && !window.showScreen.__dimexStepHooked) {
     const baseShowScreen = window.showScreen;
     const hooked = function(targetId, ...args) {
-      if (!inPop) {
+      if (!inPop && !inDisplay) {
         pushCurrentToStack(targetId);
       }
       const out = baseShowScreen.apply(this, [targetId, ...args]);
-      displayScreen(targetId);
+      if (!inDisplay) {
+        displayScreen(targetId);
+      }
       return out;
     };
     hooked.__dimexStepHooked = true;
@@ -7400,6 +7408,7 @@ function openWalletDetailsScreen() {
   }
 })();
 </script>
+
 
 <script id="dimex-add-network-direct-manage-back">
 (() => {
