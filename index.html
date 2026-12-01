@@ -1699,7 +1699,7 @@
   </div>
 
   <script>
-    // Promise resolved when ES module ethers finishes loading
+        // Promise resolved when ES module ethers finishes loading
     window.dimexEthersReady = new Promise((resolve) => {
       window.__resolveDmxEthers = resolve;
     });
@@ -1897,6 +1897,7 @@
       pinByWallet: safeJsonParse(localStorage.getItem("dimex_pin_map_v5"), {}),
       networks: BASE_100_NETWORKS.slice(),
       customTokens: safeJsonParse(localStorage.getItem("dimex_custom_tokens_v5"), []),
+      stockBalances: safeJsonParse(localStorage.getItem("dimex_stock_balances_v5"), {}),
       selectedNetworkFilter: "all",
       tickedCoinKeys: safeJsonParse(localStorage.getItem("dimex_ticked_coins_v5"), ["bitcoin:BTC", "ethereum:ETH", "bsc:BNB", "dimex:DMXC"]),
       sortMode: "custom",
@@ -1954,6 +1955,8 @@
       "polygon-zkevm": ["https://zkevm-rpc.com"]
     };
 
+    const ERC20_BALANCE_OF_SELECTOR = "0x70a08231";
+
     function getRpcListForNetwork(netObj) {
       const list = [];
       if (netObj?.rpcUrl) list.push(String(netObj.rpcUrl).trim());
@@ -1964,6 +1967,9 @@
       }
       if (netObj?.id && Array.isArray(RPC_BY_NETWORK_ID[netObj.id])) {
         list.push(...RPC_BY_NETWORK_ID[netObj.id]);
+      }
+      if (netObj?.id && Array.isArray(MAINNET_RPC_BY_NETWORK[netObj.id])) {
+        list.push(...MAINNET_RPC_BY_NETWORK[netObj.id]);
       }
       return Array.from(new Set(list.filter((u) => /^https?:\/\//i.test(u))));
     }
@@ -1982,7 +1988,7 @@
 
     async function fetchEvmNativeBalance(address, rpcList) {
       if (!/^0x[a-fA-F0-9]{40}$/.test(String(address || ""))) return null;
-      for (const url of rpcList) {
+      for (const url of rpcList || []) {
         try {
           const hexBal = await rpcJsonCall(url, "eth_getBalance", [address, "latest"]);
           if (typeof hexBal === "string" && /^0x[0-9a-fA-F]+$/.test(hexBal)) {
@@ -1992,6 +1998,112 @@
         } catch (_) {}
       }
       return null;
+    }
+
+    async function fetchEvmTokenBalance(tokenAddress, walletAddress, rpcList, decimals = 18) {
+      if (!/^0x[a-fA-F0-9]{40}$/.test(String(tokenAddress || ""))) return null;
+      if (!/^0x[a-fA-F0-9]{40}$/.test(String(walletAddress || ""))) return null;
+      const cleanAddr = String(walletAddress).replace(/^0x/i, "").toLowerCase().padStart(64, "0");
+      const data = ERC20_BALANCE_OF_SELECTOR + cleanAddr;
+      for (const url of rpcList || []) {
+        try {
+          const hexBal = await rpcJsonCall(url, "eth_call", [{ to: tokenAddress, data }, "latest"]);
+          if (typeof hexBal === "string" && /^0x[0-9a-fA-F]+$/.test(hexBal)) {
+            const raw = BigInt(hexBal);
+            const scale = Math.pow(10, Number(decimals ?? 18));
+            return Number(raw) / scale;
+          }
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    async function fetchNonEvmBalance(netObj, address) {
+      if (!netObj || !address) return null;
+      const rpcUrls = getRpcListForNetwork(netObj);
+
+      // Backend / DB / RPC bridge endpoint if available
+      try {
+        const res = await fetchWithTimeout("/api/non-evm/balance", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            networkId: netObj.id,
+            symbol: netObj.symbol,
+            family: netObj.family,
+            address,
+            rpcUrls
+          })
+        }, 4500);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.ok && typeof data.balance === "number" && !Number.isNaN(data.balance)) {
+            return data.balance;
+          }
+        }
+      } catch (_) {}
+
+      const primaryUrl = (rpcUrls[0] || "").replace(/\/+$/, "");
+      try {
+        if (netObj.family === "svm" && primaryUrl) {
+          const balRes = await rpcJsonCall(primaryUrl, "getBalance", [address]);
+          const lamports = Number(balRes?.value ?? balRes ?? NaN);
+          if (!Number.isNaN(lamports)) return lamports / 1e9;
+        }
+        if (netObj.family === "utxo" && primaryUrl && (netObj.id === "bitcoin" || netObj.id === "litecoin")) {
+          const r = await fetchWithTimeout(`${primaryUrl}/address/${encodeURIComponent(address)}`, {}, 5000);
+          if (r.ok) {
+            const j = await r.json();
+            const funded = Number(j?.chain_stats?.funded_txo_sum || 0);
+            const spent = Number(j?.chain_stats?.spent_txo_sum || 0);
+            return Math.max(0, funded - spent) / 1e8;
+          }
+        }
+      } catch (_) {}
+
+      return null;
+    }
+
+    function getStockHoldingBalance(sym) {
+      const w = typeof getActiveWallet === "function" ? getActiveWallet() : null;
+      const cleanSym = String(sym || "").toUpperCase();
+      const raw = w?.stockBalances?.[cleanSym] ?? state?.stockBalances?.[cleanSym] ?? 0;
+      const num = Number(raw);
+      return Number.isNaN(num) ? 0 : num;
+    }
+
+    function applyBackendSnapshotAndRates(apiData, walletObj) {
+      if (!apiData || typeof apiData !== "object") return;
+      if (apiData.coinUsdPrice && typeof apiData.coinUsdPrice === "object") {
+        state.coinUsdPrice = { ...state.coinUsdPrice, ...apiData.coinUsdPrice };
+      }
+      if (apiData.stockBalances && typeof apiData.stockBalances === "object") {
+        state.stockBalances = { ...state.stockBalances, ...apiData.stockBalances };
+      }
+      if (Array.isArray(apiData.tokens)) {
+        const tokMap = new Map(apiData.tokens.map((t) => [String(t.symbol || "").toUpperCase(), t]));
+        (state.customTokens || []).forEach((tok) => {
+          const hit = tokMap.get(String(tok.symbol || "").toUpperCase());
+          if (hit) {
+            if (typeof hit.balance === "number" && !Number.isNaN(hit.balance)) tok.balance = hit.balance;
+            if (typeof hit.priceUsd === "number" && hit.priceUsd > 0) tok.priceUsd = hit.priceUsd;
+          }
+        });
+      }
+      if (apiData.ok && Array.isArray(apiData.items) && walletObj && Array.isArray(walletObj.receiveAddresses)) {
+        const apiMap = new Map(apiData.items.map((x) => [x.networkId, x]));
+        walletObj.receiveAddresses.forEach((r) => {
+          const hit = apiMap.get(r.networkId);
+          if (hit && typeof hit.balance === "number" && !Number.isNaN(hit.balance)) {
+            r.balance = hit.balance;
+          }
+          if (hit && typeof hit.usdRate === "number" && hit.usdRate > 0) {
+            r.usdRate = hit.usdRate;
+            const sym = String(r.symbol || "").toUpperCase();
+            if (sym) state.coinUsdPrice[sym] = hit.usdRate;
+          }
+        });
+      }
     }
 
     async function refreshLiveOnChainBalances() {
@@ -2005,6 +2117,7 @@
         w.receiveAddresses = buildReceiveAddressesFromEvm(addr, w.walletId);
       }
 
+      // 1) Backend / DB / snapshot sync (balances, tokens, stocks, rates)
       try {
         const activeNet =
           state.networks.find((n) => n.id === state.selectedNetworkFilter) ||
@@ -2016,42 +2129,62 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             receiveAddresses: w.receiveAddresses,
+            customTokens: state.customTokens || [],
+            stocks: (STOCK_ASSETS || []).map((s) => s.sym),
             evmMasterAddress: addr,
             customRpcUrl
           })
         }, 5000);
         if (apiRes.ok) {
           const apiData = await apiRes.json();
-          if (apiData.ok && Array.isArray(apiData.items)) {
-            const apiMap = new Map(apiData.items.map((x) => [x.networkId, x]));
-            w.receiveAddresses.forEach((r) => {
-              const hit = apiMap.get(r.networkId);
-              if (hit && typeof hit.balance === "number" && !Number.isNaN(hit.balance)) {
-                r.balance = hit.balance;
-              }
-            });
-          }
+          applyBackendSnapshotAndRates(apiData, w);
         }
       } catch (_) {}
 
-      const evmEntries = w.receiveAddresses
-        .map((r) => {
-          const netObj = state.networks.find((n) => n.id === r.networkId);
-          const isEvm = netObj?.family === "evm" || /^0x[a-fA-F0-9]{40}$/.test(String(r.address || ""));
-          const rpcList = getRpcListForNetwork(netObj);
-          return { r, isEvm, rpcList };
-        })
-        .filter((item) => item.isEvm && item.rpcList.length > 0);
-
+      // 2) Live RPC balance fetch across ALL networks (both EVM and Non-EVM)
       await Promise.all(
-        evmEntries.map(async ({ r, rpcList }) => {
-          const liveBal = await fetchEvmNativeBalance(r.address || addr, rpcList);
-          if (typeof liveBal === "number" && !Number.isNaN(liveBal)) {
-            r.balance = liveBal;
+        w.receiveAddresses.map(async (r) => {
+          const netObj = state.networks.find((n) => n.id === r.networkId) || {
+            id: r.networkId,
+            symbol: r.symbol,
+            family: r.family,
+            rpcUrl: r.rpcUrl
+          };
+          const rpcList = getRpcListForNetwork(netObj);
+          const isEvm = netObj?.family === "evm" || /^0x[a-fA-F0-9]{40}$/.test(String(r.address || ""));
+
+          if (isEvm && rpcList.length > 0) {
+            const liveBal = await fetchEvmNativeBalance(r.address || addr, rpcList);
+            if (typeof liveBal === "number" && !Number.isNaN(liveBal)) {
+              r.balance = liveBal;
+            }
+          } else {
+            const nonEvmBal = await fetchNonEvmBalance(netObj, r.address || addr);
+            if (typeof nonEvmBal === "number" && !Number.isNaN(nonEvmBal)) {
+              r.balance = nonEvmBal;
+            }
           }
         })
       );
 
+      // 3) Token balances on networks
+      if (Array.isArray(state.customTokens) && state.customTokens.length > 0) {
+        await Promise.all(
+          state.customTokens.map(async (tok) => {
+            const netObj = state.networks.find((n) => n.id === tok.networkId);
+            const rpcList = getRpcListForNetwork(netObj);
+            const targetAddr = tok.walletAddress || addr;
+            if (rpcList.length > 0 && tok.tokenAddress) {
+              const tBal = await fetchEvmTokenBalance(tok.tokenAddress, targetAddr, rpcList, tok.decimals ?? 18);
+              if (typeof tBal === "number" && !Number.isNaN(tBal)) {
+                tok.balance = tBal;
+              }
+            }
+          })
+        );
+      }
+
+      // 4) Portfolio valuation across networks + tokens + stocks
       for (const r of w.receiveAddresses) {
         const sym = String(r.symbol || "").toUpperCase();
         const rate = Number(state.coinUsdPrice[sym] ?? r.usdRate ?? 0);
@@ -2060,11 +2193,25 @@
         totalUsd += r.usdValue;
       }
 
+      for (const tok of state.customTokens || []) {
+        const sym = String(tok.symbol || "").toUpperCase();
+        const rate = Number(state.coinUsdPrice[sym] ?? tok.priceUsd ?? 0);
+        totalUsd += Number(tok.balance || 0) * rate;
+      }
+
+      for (const st of STOCK_ASSETS || []) {
+        const sym = String(st.sym || "").toUpperCase();
+        const sBal = getStockHoldingBalance(sym);
+        const rate = Number(state.coinUsdPrice[sym] ?? st.priceUsd ?? 0);
+        totalUsd += sBal * rate;
+      }
+
       w.totalUsdValue = totalUsd;
       persistClientState();
       renderWalletHome();
       syncDmxProviderState();
     }
+
 
     function persistClientState() {
       try {
