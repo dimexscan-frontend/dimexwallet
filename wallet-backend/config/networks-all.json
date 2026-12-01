@@ -1,0 +1,233 @@
+[
+  {
+    "networkId": "evm-master",
+    "name": "EVM Master",
+    "symbol": "EVM",
+    "family": "evm",
+    "path": "m/44'/60'/0'/0/0"
+  },
+  {
+    "networkId": "bitcoin",
+    "name": "Bitcoin",
+    "symbol": "BTC",
+    "family": "utxo",
+    "path": "m/84'/0'/0'/0/0"
+  },
+  {
+    "networkId": "litecoin",
+    "name": "Litecoin",
+    "symbol": "LTC",
+    "family": "utxo",
+    "path": "m/84'/2'/0'/0/0"
+  },
+  {
+    "networkId": "dogecoin",
+    "name": "Dogecoin",
+    "symbol": "DOGE",
+    "family": "utxo",
+    "path": "m/44'/3'/0'/0/0"
+  },
+  {
+    "networkId": "bitcoin-cash",
+    "name": "Bitcoin Cash",
+    "symbol": "BCH",
+    "family": "utxo",
+    "path": "m/44'/145'/0'/0/0"
+  },
+  {
+    "networkId": "dash",
+    "name": "Dash",
+    "symbol": "DASH",
+    "family": "utxo",
+    "path": "m/44'/5'/0'/0/0"
+  },
+  {
+    "networkId": "zcash",
+    "name": "Zcash",
+    "symbol": "ZEC",
+    "family": "utxo",
+    "path": "m/44'/133'/0'/0/0"
+  },
+  {
+    "networkId": "tron",
+    "name": "TRON",
+    "symbol": "TRX",
+    "family": "tron",
+    "path": "m/44'/195'/0'/0/0"
+  },
+  {
+    "networkId": "solana",
+    "name": "Solana",
+    "symbol": "SOL",
+    "family": "solana",
+    "path": "m/44'/501'/0'/0'"
+  },
+  {
+    "networkId": "xrp",
+    "name": "XRP Ledger",
+    "symbol": "XRP",
+    "family": "xrp",
+    "path": "m/44'/144'/0'/0/0"
+  },
+  {
+    "networkId": "stellar",
+    "name": "Stellar",
+    "symbol": "XLM",
+    "family": "stellar",
+    "path": "m/44'/148'/0'"
+  },
+  {
+    "networkId": "ton",
+    "name": "Toncoin",
+    "symbol": "TON",
+    "family": "ton",
+    "path": "m/44'/607'/0'"
+  },
+  {
+    "networkId": "cardano",
+    "name": "Cardano",
+    "symbol": "ADA",
+    "family": "cardano",
+    "path": "m/1852'/1815'/0'/0/0"
+  },
+  {
+    "networkId": "polkadot",
+    "name": "Polkadot",
+    "symbol": "DOT",
+    "family": "substrate",
+    "path": "m/44'/354'/0'/0/0"
+  },
+  {
+    "networkId": "kusama",
+    "name": "Kusama",
+    "symbol": "KSM",
+    "family": "substrate",
+    "path": "m/44'/434'/0'/0/0"
+  },
+  {
+    "networkId": "cosmos",
+    "name": "Cosmos Hub",
+    "symbol": "ATOM",
+    "family": "cosmos",
+    "path": "m/44'/118'/0'/0/0"
+  },
+  {
+    "networkId": "osmosis",
+    "name": "Osmosis",
+    "symbol": "OSMO",
+    "family": "cosmos",
+    "path": "m/44'/118'/0'/0/0"
+  },
+  {
+    "networkId": "celestia",
+    "name": "Celestia",
+    "symbol": "TIA",
+    "family": "cosmos",
+    "path": "m/44'/118'/0'/0/0"
+  },
+  {
+    "networkId": "injective",
+    "name": "Injective",
+    "symbol": "INJ",
+    "family": "cosmos",
+    "path": "m/44'/60'/0'/0/0"
+  },
+  {
+    "networkId": "sei",
+    "name": "Sei",
+    "symbol": "SEI",
+    "family": "cosmos",
+    "path": "m/44'/118'/0'/0/0"
+  },
+  {
+    "networkId": "near",
+    "name": "NEAR Protocol",
+    "symbol": "NEAR",
+    "family": "near",
+    "path": "m/44'/397'/0'"
+  },
+  {
+    "networkId": "aptos",
+    "name": "Aptos",
+    "symbol": "APT",
+    "family": "move",
+    "path": "m/44'/637'/0'/0'/0'"
+  },
+  {
+    "networkId": "sui",
+    "name": "Sui",
+    "symbol": "SUI",
+    "family": "move",
+    "path": "m/44'/784'/0'/0'/0'"
+  },
+  {
+    "networkId": "algorand",
+    "name": "Algorand",
+    "symbol": "ALGO",
+    "family": "algorand",
+    "path": "m/44'/283'/0'/0/0"
+  },
+  {
+    "networkId": "hedera",
+    "name": "Hedera",
+    "symbol": "HBAR",
+    "family": "hedera",
+    "path": "m/44'/3030'/0'/0/0"
+  },
+  {
+    "networkId": "tezos",
+    "name": "Tezos",
+    "symbol": "XTZ",
+    "family": "tezos",
+    "path": "m/44'/1729'/0'/0'"
+  },
+  {
+    "networkId": "monero",
+    "name": "Monero",
+    "symbol": "XMR",
+    "family": "monero",
+    "path": "m/44'/128'/0'/0/0"
+  },
+  {
+    "networkId": "filecoin",
+    "name": "Filecoin",
+    "symbol": "FIL",
+    "family": "filecoin",
+    "path": "m/44'/461'/0'/0/0"
+  },
+  {
+    "networkId": "vechain",
+    "name": "VeChain",
+    "symbol": "VET",
+    "family": "vechain",
+    "path": "m/44'/818'/0'/0/0"
+  },
+  {
+    "networkId": "icp",
+    "name": "Internet Computer",
+    "symbol": "ICP",
+    "family": "icp",
+    "path": "m/44'/223'/0'/0/0"
+  },
+  {
+    "networkId": "multiversx",
+    "name": "MultiversX",
+    "symbol": "EGLD",
+    "family": "multiversx",
+    "path": "m/44'/508'/0'/0'/0'"
+  },
+  {
+    "networkId": "kaspa",
+    "name": "Kaspa",
+    "symbol": "KAS",
+    "family": "kaspa",
+    "path": "m/44'/111111'/0'/0/0"
+  },
+  {
+    "networkId": "flow",
+    "name": "Flow",
+    "symbol": "FLOW",
+    "family": "flow",
+    "path": "m/44'/539'/0'/0/0"
+  }
+]

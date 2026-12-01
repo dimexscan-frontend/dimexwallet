@@ -6,3 +6,5 @@
 registry-export.json
 wallet/registry-export.json
 node_modules/
+keystores/
+*keystore*.json
