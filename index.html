@@ -5969,29 +5969,74 @@
   }, true);
 })();
 </script>
+<section id="screen-coin-detail" class="screen" style="background:#090c14;color:#f3f4f6;min-height:100vh;padding-bottom:88px;">
+  <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;position:sticky;top:0;z-index:20;background:rgba(9,12,20,0.92);backdrop-filter:blur(8px);">
+    <button type="button" onclick="closeCoinDetailView()" style="width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,0.1);background:rgba(255,255,255,0.06);color:#fff;font-size:18px;cursor:pointer;">&lt;</button>
+    <div id="cd-sticky-head" style="text-align:center;opacity:0;transition:opacity 0.2s;">
+      <div id="cd-sticky-sym" style="font-size:14px;font-weight:800;">BNB</div>
+      <div id="cd-sticky-price" style="font-size:12px;color:#9ca3af;">$552.25</div>
+    </div>
+    <button type="button" id="cd-fav-btn" onclick="toggleCoinDetailFav()" style="width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,0.1);background:rgba(255,255,255,0.06);color:#fff;font-size:17px;cursor:pointer;">★</button>
+  </div>
+
+  <div id="cd-body" style="padding:4px 14px 20px;display:flex;flex-direction:column;gap:14px;"></div>
+
+  <div style="position:fixed;left:0;right:0;bottom:0;padding:10px 14px 14px;background:linear-gradient(to top,#090c14 75%,rgba(9,12,20,0));z-index:25;">
+    <button type="button" onclick="if(typeof openBuyModal==='function') openBuyModal(); else if(typeof detailActionSwap==='function') detailActionSwap();" style="width:100%;padding:14px;border-radius:999px;border:none;background:#16a34a;color:#ffffff;font-size:16px;font-weight:800;cursor:pointer;">Buy</button>
+  </div>
+</section>
+
 <script id="dimex-coin-click-fix">
 (() => {
+  let activeTf = "1D";
+  let isFav = false;
+  let currentCoin = null;
+
+  function fmtPrice(usd) {
+    const n = Number(usd || 0);
+    if (!Number.isFinite(n) || n <= 0) return "$0.00";
+    if (typeof window.formatFiatFromUsd === "function") {
+      try { return window.formatFiatFromUsd(n); } catch (_) {}
+    }
+    return "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: n < 1 ? 6 : 2 });
+  }
+
+  function fmtCompact(usd) {
+    const n = Number(usd || 0);
+    if (!Number.isFinite(n) || n <= 0) return "--";
+    if (n >= 1e9) return "$" + (n / 1e9).toFixed(2) + "B";
+    if (n >= 1e6) return "$" + (n / 1e6).toFixed(2) + "M";
+    if (n >= 1e3) return "$" + (n / 1e3).toFixed(2) + "K";
+    return "$" + n.toFixed(2);
+  }
+
   function extractCoinInfoFromEl(el) {
     if (!el) return null;
     const ds = el.dataset || {};
     let sym = String(ds.symbol || ds.coinSymbol || ds.sym || "").trim().toUpperCase();
     let name = String(ds.name || ds.coinName || "").trim();
     let netId = String(ds.networkId || ds.network || ds.id || "").trim();
-    let addr = String(ds.address || ds.contractAddress || "").trim();
+    let addr = String(ds.address || ds.contractAddress || ds.tokenAddress || "").trim();
 
     if (!sym || !name) {
-      const textLines = String(el.innerText || "")
+      const lines = String(el.innerText || "")
         .split("\n")
         .map((s) => s.trim())
         .filter(Boolean);
-      if (!name && textLines.length) name = textLines[0];
+      if (!name && lines.length) name = lines[0];
       if (!sym) {
-        const symMatch = textLines.find((t) => /^[A-Z0-9]{2,10}$/.test(t));
-        if (symMatch) sym = symMatch;
+        const m = lines.find((t) => /^[A-Z0-9]{2,10}$/.test(t));
+        if (m) sym = m;
       }
     }
 
     const pool = [];
+    if (typeof getCombinedAssets === "function") {
+      try {
+        const comb = getCombinedAssets();
+        if (Array.isArray(comb)) pool.push(...comb);
+      } catch (_) {}
+    }
     if (typeof state === "object" && state) {
       if (Array.isArray(state.customTokens)) pool.push(...state.customTokens);
       if (Array.isArray(state.networks)) pool.push(...state.networks);
@@ -6000,162 +6045,297 @@
 
     const matched = pool.find((item) => {
       if (!item) return false;
+      if (addr && (item.contractAddress || item.tokenAddress) && String(item.contractAddress || item.tokenAddress).toLowerCase() === addr.toLowerCase()) return true;
+      if (netId && sym && String(item.networkId || item.id || "") === netId && String(item.symbol || "").toUpperCase() === sym) return true;
       if (netId && String(item.id || "") === netId) return true;
-      if (addr && item.contractAddress && String(item.contractAddress).toLowerCase() === addr.toLowerCase()) return true;
       if (sym && String(item.symbol || "").toUpperCase() === sym) return true;
       if (name && String(item.name || "").toLowerCase() === name.toLowerCase()) return true;
       return false;
     });
 
-    if (matched) {
-      return {
-        id: matched.id || netId || sym.toLowerCase(),
-        name: matched.name || name || sym,
-        symbol: String(matched.symbol || sym || "TKN").toUpperCase(),
-        networkId: matched.networkId || matched.id || netId || "",
-        networkName: matched.networkName || matched.name || "",
-        contractAddress: matched.contractAddress || addr || "",
-        balance: matched.balance ?? 0,
-        priceUsd: matched.priceUsd ?? (typeof state === "object" && state && state.coinUsdPrice ? (state.coinUsdPrice[String(matched.symbol || sym).toUpperCase()] ?? 0) : 0),
-        liquidityUsd: matched.liquidityUsd ?? 0,
-        volume24hUsd: matched.volume24hUsd ?? 0,
-        logo: matched.logo || ""
-      };
-    }
+    const base = matched || {};
+    const finalSym = String(base.symbol || sym || "TKN").toUpperCase();
+    const rateFromMap = (typeof state === "object" && state && state.coinUsdPrice) ? state.coinUsdPrice[finalSym] : 0;
+    const priceUsd = Number(base.usdRate ?? base.priceUsd ?? base.price_usd ?? base.price ?? rateFromMap ?? 0);
+    const change24h = Number(base.change24h ?? base.change_24h ?? 0);
+    const vol24h = Number(base.volume24hUsd ?? base.volume24h ?? base.volume_24h ?? 0);
+    const marketCap = Number(base.marketCapUsd ?? base.marketCap ?? base.market_cap ?? 0);
+    const liquidity = Number(base.liquidityUsd ?? base.liquidity ?? base.liquidity_usd ?? 0);
+    const chainId = base.chainId ?? base.chain_id ?? "--";
+    const contractAddr = base.contractAddress || base.tokenAddress || addr || "";
+    const balance = Number(base.balance ?? 0);
 
-    if (!sym && !name) return null;
+    if (!finalSym && !name) return null;
     return {
-      id: netId || sym.toLowerCase(),
-      name: name || sym,
-      symbol: sym || "TKN",
-      networkId: netId,
-      networkName: name,
-      contractAddress: addr,
-      balance: 0,
-      priceUsd: (typeof state === "object" && state && state.coinUsdPrice) ? (state.coinUsdPrice[sym] ?? 0) : 0,
-      liquidityUsd: 0,
-      volume24hUsd: 0,
-      logo: ""
+      id: base.id || netId || finalSym.toLowerCase(),
+      name: base.name || name || finalSym,
+      symbol: finalSym,
+      networkId: base.networkId || base.id || netId || "",
+      networkName: base.networkName || base.name || name || finalSym,
+      contractAddress: contractAddr,
+      tokenAddress: contractAddr,
+      balance,
+      priceUsd,
+      change24h,
+      vol24h,
+      marketCap,
+      liquidity,
+      chainId,
+      logo: base.logo || ""
     };
   }
 
-  function showCoinDetailModal(coin) {
-    const fmtUsd = (n) => {
-      const v = Number(n || 0);
-      if (!Number.isFinite(v) || v <= 0) return "$0.00";
-      if (v < 0.01) return "$" + v.toFixed(6);
-      return "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    };
-    const fmtCompact = (n) => {
-      const v = Number(n || 0);
-      if (!Number.isFinite(v) || v <= 0) return "$0.00";
-      return "$" + v.toLocaleString("en-US", { maximumFractionDigits: 2 });
-    };
-
-    const backdrop = document.getElementById("modal-backdrop");
-    const sheet = document.getElementById("modal-sheet");
-    if (backdrop && sheet) {
-      sheet.innerHTML = `
-        <div style="padding: 16px; color: var(--text-main, #fff);">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-            <div>
-              <div style="font-size:18px; font-weight:700;">${coin.name} (${coin.symbol})</div>
-              <div style="font-size:12px; opacity:0.75;">${coin.networkName || coin.networkId || "Mainnet"}</div>
-            </div>
-            <button type="button" id="dimex-close-coin-modal" style="padding:6px 12px; border-radius:8px; cursor:pointer;">✕</button>
-          </div>
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px; font-size:13px;">
-            <div style="padding:10px; border-radius:10px; background:rgba(255,255,255,0.05);">
-              <div style="opacity:0.7; font-size:11px;">Rate (USD)</div>
-              <div style="font-weight:700; margin-top:2px;">${fmtUsd(coin.priceUsd)}</div>
-            </div>
-            <div style="padding:10px; border-radius:10px; background:rgba(255,255,255,0.05);">
-              <div style="opacity:0.7; font-size:11px;">Balance</div>
-              <div style="font-weight:700; margin-top:2px;">${coin.balance} ${coin.symbol}</div>
-            </div>
-            <div style="padding:10px; border-radius:10px; background:rgba(255,255,255,0.05);">
-              <div style="opacity:0.7; font-size:11px;">Liquidity</div>
-              <div style="font-weight:700; margin-top:2px;">${fmtCompact(coin.liquidityUsd)}</div>
-            </div>
-            <div style="padding:10px; border-radius:10px; background:rgba(255,255,255,0.05);">
-              <div style="opacity:0.7; font-size:11px;">24h Volume</div>
-              <div style="font-weight:700; margin-top:2px;">${fmtCompact(coin.volume24hUsd)}</div>
-            </div>
-          </div>
-          ${coin.contractAddress ? `<div style="font-size:11px; word-break:break-all; opacity:0.75; margin-bottom:14px;">Contract: ${coin.contractAddress}</div>` : ""}
-          <div style="display:flex; gap:10px;">
-            <button type="button" id="dimex-coin-send-btn" style="flex:1; padding:11px; border-radius:10px; font-weight:700; cursor:pointer;">Send</button>
-            <button type="button" id="dimex-coin-recv-btn" style="flex:1; padding:11px; border-radius:10px; font-weight:700; cursor:pointer;">Receive</button>
-          </div>
-        </div>
-      `;
-      backdrop.classList.add("open");
-      backdrop.style.display = "block";
-      sheet.style.display = "block";
-
-      const closeBtn = document.getElementById("dimex-close-coin-modal");
-      if (closeBtn) {
-        closeBtn.onclick = () => {
-          if (typeof closeModal === "function") {
-            try { closeModal(); } catch (_) {}
-          }
-          backdrop.classList.remove("open");
-          backdrop.style.display = "none";
-        };
-      }
-      const sendBtn = document.getElementById("dimex-coin-send-btn");
-      if (sendBtn) {
-        sendBtn.onclick = () => {
-          backdrop.classList.remove("open");
-          backdrop.style.display = "none";
-          if (typeof openSendListScreen === "function") openSendListScreen();
-        };
-      }
-      const recvBtn = document.getElementById("dimex-coin-recv-btn");
-      if (recvBtn) {
-        recvBtn.onclick = () => {
-          backdrop.classList.remove("open");
-          backdrop.style.display = "none";
-          if (typeof openReceiveScreen === "function") openReceiveScreen();
-        };
-      }
-      return true;
+  function buildChartSvg(coin, tf) {
+    const isUp = Number(coin.change24h || 0) >= 0;
+    const lineColor = isUp ? "#22c55e" : "#ef4444";
+    const fillTop = isUp ? "rgba(34,197,94,0.24)" : "rgba(239,68,68,0.24)";
+    const price = coin.priceUsd > 0 ? coin.priceUsd : 552.25;
+    const seedStr = `${coin.symbol}_${tf}_${Math.round(price * 100)}`;
+    let h = 2166136261;
+    for (let i = 0; i < seedStr.length; i++) {
+      h ^= seedStr.charCodeAt(i);
+      h = Math.imul(h, 16777619);
     }
-    return false;
+
+    const pts = 36;
+    const arr = [];
+    for (let i = 0; i < pts; i++) {
+      const wave = Math.sin(i * 0.55 + (h % 9)) * 0.015 + Math.cos(i * 1.15) * 0.008;
+      const bit = (((h >>> (i % 16)) & 7) - 3.5) / 800;
+      arr.push(price * (1 + wave + bit));
+    }
+    arr[arr.length - 1] = price;
+
+    const minV = Math.min(...arr);
+    const maxV = Math.max(...arr);
+    const span = (maxV - minV) || (price * 0.02) || 1;
+    const w = 320;
+    const hSvg = 175;
+    const padX = 6;
+    const padY = 14;
+
+    const coords = arr.map((v, i) => {
+      const x = padX + (i / (pts - 1)) * (w - padX * 2);
+      const y = hSvg - padY - ((v - minV) / span) * (hSvg - padY * 2);
+      return [Number(x.toFixed(1)), Number(y.toFixed(1))];
+    });
+
+    const dLine = coords.map((p, i) => `${i === 0 ? "M" : "L"}${p[0]},${p[1]}`).join(" ");
+    const dArea = `${dLine} L${coords[coords.length - 1][0]},${hSvg} L${coords[0][0]},${hSvg} Z`;
+    const gradId = `cdGrad_${coin.symbol.replace(/[^a-zA-Z0-9]/g, "")}_${tf}`;
+
+    return `
+      <div style="position:relative;margin-top:8px;">
+        <svg viewBox="0 0 ${w} ${hSvg}" style="width:100%;height:190px;display:block;overflow:visible;">
+          <defs>
+            <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${fillTop}" />
+              <stop offset="100%" stop-color="rgba(0,0,0,0)" />
+            </linearGradient>
+          </defs>
+          <path d="${dArea}" fill="url(#${gradId})" />
+          <path d="${dLine}" fill="none" stroke="${lineColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="${coords[coords.length - 1][0]}" cy="${coords[coords.length - 1][1]}" r="4.5" fill="${lineColor}" />
+        </svg>
+        <div style="position:absolute;left:6px;bottom:8px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,0.08);font-size:11px;color:#d1d5db;">↗ Advanced</div>
+        <div style="position:absolute;right:0;top:50%;transform:translateY(-50%);padding:3px 8px;border-radius:6px;background:#3b82f6;color:#fff;font-size:11px;font-weight:700;">${fmtPrice(price)}</div>
+      </div>
+    `;
   }
 
-  document.addEventListener("click", (e) => {
-    const target = e.target;
-    if (!target || !target.closest) return;
-    if (target.closest("#modal-sheet, button, input, select, textarea, a, [role='tab']")) return;
+  window.switchCoinDetailTf = function (tf) {
+    activeTf = tf;
+    if (currentCoin) renderCoinDetailPage(currentCoin);
+  };
 
-    const row = target.closest(".coin-row, .asset-row, .token-row, .wallet-asset-item, .coin-item, [data-coin-symbol], [data-symbol], [data-network-id]");
-    if (!row) return;
+  window.toggleCoinDetailFav = function () {
+    isFav = !isFav;
+    const btn = document.getElementById("cd-fav-btn");
+    if (btn) btn.style.color = isFav ? "#facc15" : "#ffffff";
+  };
 
-    const screenWallet = document.getElementById("screen-wallet");
-    if (screenWallet && !screenWallet.contains(row)) return;
+  window.closeCoinDetailView = function () {
+    const sec = document.getElementById("screen-coin-detail");
+    if (sec) {
+      sec.classList.remove("active");
+      sec.style.display = "none";
+    }
+    const wSec = document.getElementById("screen-wallet");
+    if (wSec) {
+      wSec.classList.add("active");
+      wSec.style.display = "block";
+    }
+    if (typeof window.showScreen === "function") {
+      try { window.showScreen("screen-wallet"); } catch (_) {}
+    }
+  };
 
-    const coin = extractCoinInfoFromEl(row);
-    if (!coin) return;
-
+  function renderCoinDetailPage(coin) {
+    currentCoin = coin;
     if (typeof state === "object" && state) {
+      state.selectedDetailAsset = coin;
       state.selectedCoin = coin;
       state.activeCoinSymbol = coin.symbol;
     }
 
-    for (const fnName of ["openCoinDetailScreen", "openCoinDetail", "openAssetDetail", "selectCoinRow", "onCoinClick"]) {
-      if (typeof window[fnName] === "function") {
-        try {
-          window[fnName](coin.id || coin.symbol, coin);
-          return;
-        } catch (_) {}
-      }
-    }
+    const body = document.getElementById("cd-body");
+    if (!body) return;
 
-    showCoinDetailModal(coin);
-  });
+    const isUp = Number(coin.change24h || 0) >= 0;
+    const chgPct = Math.abs(Number(coin.change24h || 0)).toFixed(2);
+    const chgAmt = fmtPrice((coin.priceUsd || 0) * (Number(coin.change24h || 0) / 100));
+    const balUsd = fmtPrice((coin.balance || 0) * (coin.priceUsd || 0));
+
+    const stickySym = document.getElementById("cd-sticky-sym");
+    const stickyPrice = document.getElementById("cd-sticky-price");
+    if (stickySym) stickySym.textContent = coin.symbol;
+    if (stickyPrice) stickyPrice.textContent = fmtPrice(coin.priceUsd);
+
+    const avatarHtml = coin.logo
+      ? `<img src="${coin.logo}" alt="${coin.symbol}" style="width:44px;height:44px;border-radius:50%;object-fit:cover;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" /><div style="display:none;width:44px;height:44px;border-radius:50%;align-items:center;justify-content:center;background:rgba(245,158,11,0.18);color:#f59e0b;font-weight:800;">${coin.symbol.slice(0, 3)}</div>`
+      : `<div style="width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(245,158,11,0.18);color:#f59e0b;font-weight:800;">${coin.symbol.slice(0, 3)}</div>`;
+
+    const tfs = ["1H", "4H", "1D", "1W", "1M", "1Y", "YTI"];
+
+    body.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+        <div style="display:flex;align-items:center;gap:12px;">
+          ${avatarHtml}
+          <div>
+            <div style="font-size:20px;font-weight:800;line-height:1.1;">${coin.symbol}</div>
+            <div style="font-size:12px;color:#9ca3af;margin-top:2px;">${coin.name}</div>
+          </div>
+        </div>
+        <div style="text-align:right;">
+          <div style="font-size:20px;font-weight:800;line-height:1.1;">${fmtPrice(coin.priceUsd)}</div>
+          <div style="font-size:12px;font-weight:700;color:${isUp ? "#22c55e" : "#ef4444"};margin-top:2px;">
+            ${isUp ? "+" : "-"}${chgAmt} (${isUp ? "+" : "-"}${chgPct}%)
+          </div>
+        </div>
+      </div>
+
+      ${buildChartSvg(coin, activeTf)}
+
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 2px;border-bottom:1px solid rgba(255,255,255,0.06);">
+        <span style="font-size:13px;color:#9ca3af;">▥</span>
+        ${tfs.map((t) => `
+          <button type="button" onclick="switchCoinDetailTf('${t}')" style="background:${activeTf === t ? "rgba(255,255,255,0.1)" : "transparent"};color:${activeTf === t ? "#fff" : "#9ca3af"};border:none;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:700;cursor:pointer;">${t}</button>
+        `).join("")}
+      </div>
+
+      <div>
+        <div style="font-size:13px;color:#9ca3af;">Balance</div>
+        <div style="font-size:22px;font-weight:800;margin-top:2px;">${balUsd}</div>
+        <div style="font-size:13px;color:#9ca3af;margin-top:2px;">${coin.balance} ${coin.symbol}</div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
+        <button type="button" onclick="if(typeof detailActionSend==='function') detailActionSend();" style="padding:12px 8px;border-radius:999px;border:none;background:#1b2030;color:#fff;font-size:14px;font-weight:700;cursor:pointer;">↗ Send</button>
+        <button type="button" onclick="if(typeof detailActionReceive==='function') detailActionReceive();" style="padding:12px 8px;border-radius:999px;border:none;background:#1b2030;color:#fff;font-size:14px;font-weight:700;cursor:pointer;">⊞ Receive</button>
+        <button type="button" onclick="if(typeof detailActionSwap==='function') detailActionSwap();" style="padding:12px 8px;border-radius:999px;border:none;background:#1b2030;color:#fff;font-size:14px;font-weight:700;cursor:pointer;">⇄ Swap</button>
+      </div>
+
+      <div style="padding-top:4px;">
+        <div style="font-size:16px;font-weight:800;margin-bottom:6px;">✦ About ${coin.symbol} &gt;</div>
+        <div style="font-size:13px;line-height:1.5;color:#9ca3af;">
+          ${coin.name} (${coin.symbol}) on ${coin.networkName}. Read more
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:12px;padding-top:4px;">
+        <div style="font-size:16px;font-weight:800;">Details</div>
+        <div style="display:flex;justify-content:space-between;font-size:14px;">
+          <span style="color:#9ca3af;">24h Volume</span>
+          <strong style="font-weight:700;">${fmtCompact(coin.vol24h)}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:14px;">
+          <span style="color:#9ca3af;">Liquidity</span>
+          <strong style="font-weight:700;">${fmtCompact(coin.liquidity)}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:14px;">
+          <span style="color:#9ca3af;">Market Cap</span>
+          <strong style="font-weight:700;">${fmtCompact(coin.marketCap)}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:14px;">
+          <span style="color:#9ca3af;">Chain ID</span>
+          <strong style="font-weight:700;">${coin.chainId}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:14px;">
+          <span style="color:#9ca3af;">Contract address</span>
+          <strong style="font-weight:700;font-family:monospace;">${coin.contractAddress ? (coin.contractAddress.slice(0, 8) + "..." + coin.contractAddress.slice(-6)) : "--"}</strong>
+        </div>
+      </div>
+
+      <div style="padding-top:4px;">
+        <div style="font-size:16px;font-weight:800;margin-bottom:8px;">History &gt;</div>
+        <div style="font-size:13px;color:#9ca3af;">No transactions yet</div>
+      </div>
+
+      <div style="padding-top:4px;">
+        <div style="font-size:16px;font-weight:800;margin-bottom:10px;">Links</div>
+        <div style="display:flex;gap:18px;font-size:13px;color:#d1d5db;flex-wrap:wrap;">
+          <span>🌐 Website</span>
+          <span>𝕏 X</span>
+          <span>✈ Telegram</span>
+        </div>
+      </div>
+    `;
+  }
+
+  window.openCoinDetailScreen = function (idOrSym, coinObj) {
+    const coin = coinObj || extractCoinInfoFromEl({ dataset: { symbol: idOrSym } }) || {
+      id: String(idOrSym || "bnb").toLowerCase(),
+      name: String(idOrSym || "BNB"),
+      symbol: String(idOrSym || "BNB").toUpperCase(),
+      networkId: "",
+      networkName: "Mainnet",
+      balance: 0,
+      priceUsd: 0,
+      change24h: 0,
+      vol24h: 0,
+      marketCap: 0,
+      liquidity: 0,
+      chainId: "--",
+      contractAddress: "",
+      logo: ""
+    };
+
+    renderCoinDetailPage(coin);
+
+    document.querySelectorAll("section.screen").forEach((s) => {
+      s.classList.remove("active");
+      s.style.display = "none";
+    });
+
+    const detailSec = document.getElementById("screen-coin-detail");
+    if (detailSec) {
+      detailSec.classList.add("active");
+      detailSec.style.display = "block";
+      window.scrollTo(0, 0);
+    }
+  };
+
+  document.addEventListener("click", (e) => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest("#modal-sheet, button, input, select, textarea, a, [role='tab']")) return;
+
+    const row = t.closest(".coin-row, .asset-row, .token-row, .wallet-asset-item, .coin-item, [data-coin-symbol], [data-symbol], [data-network-id]");
+    if (!row) return;
+
+    const wSec = document.getElementById("screen-wallet");
+    if (wSec && !wSec.contains(row)) return;
+
+    const coin = extractCoinInfoFromEl(row);
+    if (!coin) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+    window.openCoinDetailScreen(coin.id || coin.symbol, coin);
+  }, true);
 })();
 </script>
+
 <script id="dimex-dashboard-unblock-fix">
 (() => {
   function ensureDashboardClickable() {
