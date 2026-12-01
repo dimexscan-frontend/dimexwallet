@@ -4408,14 +4408,19 @@ function openWalletDetailsScreen() {
     }
 
 
-    function syncDmxProviderState() {
-      const w = getActiveWallet();
+        function syncDmxProviderState() {
+      const w = typeof getActiveWallet === "function" ? getActiveWallet() : null;
       const addr = w?.evmMasterAddress || "";
+      const nets = Array.isArray(state?.networks) ? state.networks : [];
       const activeNet =
-        state.networks.find((n) => n.id === state.selectedNetworkFilter) ||
-        state.networks.find((n) => n.family === "evm") ||
+        nets.find((n) => n.id === state.selectedNetworkFilter) ||
+        nets.find((n) => n.family === "evm") ||
         { chainId: 1 };
-      const chainIdHex = "0x" + Number(activeNet.chainId || 1).toString(16);
+      const rawChain = activeNet.chainId;
+      const numChain = String(rawChain || "").startsWith("0x")
+        ? parseInt(String(rawChain), 16)
+        : Number(rawChain || 1);
+      const chainIdHex = "0x" + (Number.isFinite(numChain) && numChain > 0 ? numChain : 1).toString(16);
 
       if (window.ethereum) {
         window.ethereum.selectedAddress = addr || null;
@@ -4440,13 +4445,26 @@ function openWalletDetailsScreen() {
       };
       window.__dmxEmit = emit;
 
+      const getCurrentChainHex = () => {
+        const nets = Array.isArray(state?.networks) ? state.networks : [];
+        const activeNet =
+          nets.find((n) => n.id === state.selectedNetworkFilter) ||
+          nets.find((n) => n.family === "evm") ||
+          { chainId: 1 };
+        const rawChain = activeNet.chainId;
+        const numChain = String(rawChain || "").startsWith("0x")
+          ? parseInt(String(rawChain), 16)
+          : Number(rawChain || 1);
+        return "0x" + (Number.isFinite(numChain) && numChain > 0 ? numChain : 1).toString(16);
+      };
+
       const provider = {
         isMetaMask: true,
         isDimeXWallet: true,
         selectedAddress: null,
         chainId: "0x1",
         isConnected() {
-          return Boolean(getActiveWallet()?.evmMasterAddress);
+          return Boolean(typeof getActiveWallet === "function" && getActiveWallet()?.evmMasterAddress);
         },
         enable() {
           return this.request({ method: "eth_requestAccounts" });
@@ -4476,17 +4494,23 @@ function openWalletDetailsScreen() {
           this.send(payload, callback);
         },
         async request({ method, params }) {
-          const w = getActiveWallet();
+          const w = typeof getActiveWallet === "function" ? getActiveWallet() : null;
           const addr = w?.evmMasterAddress || "";
-          const activeNet =
-            state.networks.find((n) => n.id === state.selectedNetworkFilter) ||
-            state.networks.find((n) => n.family === "evm") ||
-            { chainId: 1 };
-          const chainIdHex = "0x" + Number(activeNet.chainId || 1).toString(16);
+          const chainIdHex = getCurrentChainHex();
+          const nets = Array.isArray(state?.networks) ? state.networks : [];
 
           if (method === "eth_requestAccounts" || method === "eth_accounts") {
+            if (method === "eth_requestAccounts" && typeof requestUserApprovalModal === "function") {
+              const ok = await requestUserApprovalModal(
+                "Connect DimeX Wallet",
+                "Allow this website / staking DApp to view your wallet address?",
+                `<div><strong>Address:</strong> <span style="font-family:monospace;">${escapeHtml(addr || "Not unlocked")}</span></div>`
+              );
+              if (!ok) throw new Error("User rejected connection request");
+            }
             const accs = addr ? [addr] : [];
             if (accs.length) {
+              syncDmxProviderState();
               setTimeout(() => {
                 emit("accountsChanged", accs);
                 emit("connect", { chainId: chainIdHex });
@@ -4503,18 +4527,73 @@ function openWalletDetailsScreen() {
           if (method === "wallet_switchEthereumChain") {
             const reqChainId = params?.[0]?.chainId;
             if (reqChainId) {
-              const targetNum = parseInt(String(reqChainId), 16);
-              const found = state.networks.find((n) => Number(n.chainId) === targetNum);
+              const targetNum = String(reqChainId).startsWith("0x")
+                ? parseInt(String(reqChainId), 16)
+                : Number(reqChainId);
+              const found = nets.find((n) => Number(n.chainId) === targetNum);
               if (found) {
+                if (typeof requestUserApprovalModal === "function") {
+                  const ok = await requestUserApprovalModal(
+                    "Switch Network",
+                    "Allow DApp to switch your active network?",
+                    `<div><strong>Network:</strong> ${escapeHtml(found.name || found.id)} (${escapeHtml(found.symbol || "")})</div><div><strong>Chain ID:</strong> ${targetNum}</div>`
+                  );
+                  if (!ok) throw new Error("User rejected network switch");
+                }
                 state.selectedNetworkFilter = found.id;
-                renderWalletHome();
+                if (typeof persistClientState === "function") persistClientState();
+                if (typeof renderWalletHome === "function") renderWalletHome();
                 syncDmxProviderState();
                 emit("chainChanged", "0x" + targetNum.toString(16));
               }
             }
             return null;
           }
-          if (method === "personal_sign" || method === "eth_sign" || method === "eth_sendTransaction") {
+          if (method === "wallet_addEthereumChain") {
+            const cfg = params?.[0] || {};
+            const rawCid = cfg.chainId;
+            const targetNum = String(rawCid || "").startsWith("0x")
+              ? parseInt(String(rawCid), 16)
+              : Number(rawCid || 0);
+            if (targetNum > 0) {
+              const nName = String(cfg.chainName || `Chain ${targetNum}`);
+              const nSym = String(cfg.nativeCurrency?.symbol || "ETH").toUpperCase();
+              const nRpc = Array.isArray(cfg.rpcUrls) ? cfg.rpcUrls[0] : "";
+              if (typeof requestUserApprovalModal === "function") {
+                const ok = await requestUserApprovalModal(
+                  "Add Network",
+                  "Allow DApp to add and switch to this network?",
+                  `<div><strong>Name:</strong> ${escapeHtml(nName)} (${escapeHtml(nSym)})</div><div><strong>Chain ID:</strong> ${targetNum}</div>`
+                );
+                if (!ok) throw new Error("User rejected adding network");
+              }
+              let found = nets.find((n) => Number(n.chainId) === targetNum);
+              if (!found) {
+                const slug = nName.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "net";
+                found = {
+                  id: `${slug}-${targetNum}`,
+                  name: nName,
+                  symbol: nSym,
+                  family: "evm",
+                  chainId: targetNum,
+                  rpc: nRpc ? [nRpc] : []
+                };
+                nets.unshift(found);
+              }
+              state.selectedNetworkFilter = found.id;
+              if (typeof persistClientState === "function") persistClientState();
+              if (typeof renderWalletHome === "function") renderWalletHome();
+              syncDmxProviderState();
+              emit("chainChanged", "0x" + targetNum.toString(16));
+            }
+            return null;
+          }
+          if (
+            method === "personal_sign" ||
+            method === "eth_sign" ||
+            method === "eth_sendTransaction" ||
+            method === "eth_signTypedData_v4"
+          ) {
             return await new Promise((resolve, reject) => {
               require6DigitPinForTransaction(async () => {
                 try {
@@ -4525,15 +4604,38 @@ function openWalletDetailsScreen() {
                   }
                   if (pk && ethLib?.Wallet) {
                     const signer = new ethLib.Wallet(pk);
-                    if (method === "personal_sign") {
+                    if (method === "personal_sign" || method === "eth_sign") {
                       const msg = Array.isArray(params) ? params[0] : "";
-                      const bytes = ethLib.isHexString(msg) ? ethLib.getBytes(msg) : String(msg);
+                      const bytes = ethLib.isHexString?.(msg) ? ethLib.getBytes(msg) : String(msg);
                       resolve(await signer.signMessage(bytes));
+                      return;
+                    }
+                    if (method === "eth_signTypedData_v4") {
+                      const typedRaw = Array.isArray(params) ? (params[1] || params[0]) : params;
+                      const typedObj = typeof typedRaw === "string" ? JSON.parse(typedRaw) : typedRaw;
+                      if (typeof signer.signTypedData === "function" && typedObj?.domain && typedObj?.types && typedObj?.message) {
+                        const domain = { ...typedObj.domain };
+                        delete domain.EIP712Domain;
+                        const types = { ...typedObj.types };
+                        delete types.EIP712Domain;
+                        resolve(await signer.signTypedData(domain, types, typedObj.message));
+                        return;
+                      }
+                      resolve(await signer.signMessage(typeof typedRaw === "string" ? typedRaw : JSON.stringify(typedRaw)));
                       return;
                     }
                     if (method === "eth_sendTransaction" && params?.[0]) {
                       const txReq = { ...params[0] };
                       if (!txReq.chainId) txReq.chainId = parseInt(chainIdHex, 16);
+                      const activeNet = nets.find((n) => n.id === state.selectedNetworkFilter) || nets.find((n) => n.family === "evm");
+                      const rpcList = typeof getRpcListForNetwork === "function" ? getRpcListForNetwork(activeNet) : [];
+                      if (rpcList.length && ethLib?.JsonRpcProvider) {
+                        const rpcProv = new ethLib.JsonRpcProvider(rpcList[0]);
+                        const connectedSigner = signer.connect(rpcProv);
+                        const sent = await connectedSigner.sendTransaction(txReq);
+                        resolve(sent.hash || sent);
+                        return;
+                      }
                       resolve(await signer.signTransaction(txReq));
                       return;
                     }
@@ -4584,6 +4686,7 @@ function openWalletDetailsScreen() {
       window.addEventListener("eip6963:requestProvider", announceProvider);
       announceProvider();
     }
+
 
     function renderPerpetuals() {
       const pairs = [
