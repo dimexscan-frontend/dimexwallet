@@ -3539,23 +3539,26 @@ function openWalletDetailsScreen() {
     }
 
 
-    function openReceiveScreen() {
+        function openReceiveScreen() {
       renderReceiveList();
       showScreen("screen-receive-select");
     }
 
     function renderReceiveList() {
       const q = (document.getElementById("receive-search-input")?.value || "").trim().toLowerCase();
-      const w = getActiveWallet();
+      const w = typeof getActiveWallet === "function" ? getActiveWallet() : null;
       const baseAddrs = Array.isArray(w?.receiveAddresses) && w.receiveAddresses.length
         ? w.receiveAddresses
-        : buildReceiveAddressesFromEvm(w?.evmMasterAddress || "0x0000000000000000000000000000000000000000", "default");
+        : (typeof buildReceiveAddressesFromEvm === "function"
+            ? buildReceiveAddressesFromEvm(w?.evmMasterAddress || "0x0000000000000000000000000000000000000000", "default")
+            : []);
 
       const list = baseAddrs.filter(
-        (a) => !q || a.name.toLowerCase().includes(q) || a.symbol.toLowerCase().includes(q) || a.networkId.toLowerCase().includes(q)
+        (a) => !q || String(a.name || "").toLowerCase().includes(q) || String(a.symbol || "").toLowerCase().includes(q) || String(a.networkId || "").toLowerCase().includes(q)
       );
 
       const wrap = document.getElementById("receive-asset-list");
+      if (!wrap) return;
       if (!list.length) {
         wrap.innerHTML = `<div class="card" style="text-align:center;color:var(--text-sub);font-size:13px;">No matching networks.</div>`;
         return;
@@ -3566,10 +3569,10 @@ function openWalletDetailsScreen() {
           (a) => `
           <div class="coin-row" onclick="openReceiveForAsset('${escapeHtml(a.networkId)}', '${escapeHtml(a.symbol)}')">
             <div class="coin-left">
-              <div class="coin-avatar">${escapeHtml(a.symbol.slice(0, 3))}</div>
+              <div class="coin-avatar">${escapeHtml(String(a.symbol || "").slice(0, 3))}</div>
               <div>
                 <div class="coin-name">${escapeHtml(a.symbol)} (${escapeHtml(a.name)})</div>
-                <div class="coin-meta">${a.address ? escapeHtml(a.address.slice(0, 18)) + "..." : ""}</div>
+                <div class="coin-meta">${a.address ? escapeHtml(String(a.address).slice(0, 18)) + "..." : ""}</div>
               </div>
             </div>
             <div class="coin-right">
@@ -3583,27 +3586,35 @@ function openWalletDetailsScreen() {
     }
 
     async function openReceiveForAsset(networkId, symbol) {
-      const w = getActiveWallet();
+      const w = typeof getActiveWallet === "function" ? getActiveWallet() : null;
       if (!w) return;
-      const fallbackAsset = getCombinedAssets().find((a) => a.networkId === networkId && a.symbol === symbol);
+      const fallbackAsset = typeof getCombinedAssets === "function"
+        ? getCombinedAssets().find((a) => a.networkId === networkId && a.symbol === symbol)
+        : null;
       const addr = fallbackAsset?.address || w.evmMasterAddress;
       const netLabel = fallbackAsset?.networkName || networkId;
 
       state.selectedReceiveAsset = { symbol, networkName: netLabel, address: addr };
-      document.getElementById("qr-wallet-name").textContent = w.customerName || w.walletId;
-      document.getElementById("qr-asset-badge").textContent = `${symbol} (${netLabel})`;
-      document.getElementById("qr-full-address").textContent = addr;
-      document.getElementById("qr-scoped-net").textContent = `${symbol} (${netLabel})`;
-      renderSimpleQrMatrix("qr-svg-holder", addr);
+      const wNameEl = document.getElementById("qr-wallet-name");
+      const badgeEl = document.getElementById("qr-asset-badge");
+      const addrEl = document.getElementById("qr-full-address");
+      const netEl = document.getElementById("qr-scoped-net");
+      if (wNameEl) wNameEl.textContent = w.customerName || w.walletId;
+      if (badgeEl) badgeEl.textContent = `${symbol} (${netLabel})`;
+      if (addrEl) addrEl.textContent = addr;
+      if (netEl) netEl.textContent = `${symbol} (${netLabel})`;
+      renderSimpleQrMatrix("qr-svg-holder", String(addr || ""));
       showScreen("screen-receive-qr");
     }
 
     function renderSimpleQrMatrix(holderId, text) {
       const holder = document.getElementById(holderId);
+      if (!holder) return;
+      const safeText = String(text || "");
       const size = 21;
       let hash = 2166136261;
-      for (let i = 0; i < text.length; i++) {
-        hash ^= text.charCodeAt(i);
+      for (let i = 0; i < safeText.length; i++) {
+        hash ^= safeText.charCodeAt(i);
         hash = Math.imul(hash, 16777619);
       }
       let rects = "";
@@ -3674,72 +3685,234 @@ function openWalletDetailsScreen() {
       openUrlInAppBrowser(`https://dimexchain-coder.github.io/dimex/?asset=${sym}`);
     }
 
+    // --- SWAP: From shows only assets with balance; To shows all assets (Manage Coins / combined) with logo & details ---
+    function hasPositiveSwapBalance(asset) {
+      if (!asset) return false;
+      const bal = Number(asset.balance || 0);
+      const rate = Number(asset.usdRate || 0);
+      return bal > 0 || (bal * rate) > 0;
+    }
+
+    function getAllSwapTargetAssets() {
+      const combined = typeof getCombinedAssets === "function" ? getCombinedAssets() : [];
+      const seen = new Set();
+      const out = [];
+
+      for (const a of combined) {
+        if (!a || !a.symbol) continue;
+        const sym = String(a.symbol).toUpperCase();
+        const netId = String(a.networkId || a.network || "evm");
+        const k = `${netId}:${sym}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        out.push({
+          ...a,
+          symbol: sym,
+          networkId: netId,
+          networkName: a.networkName || netId,
+          name: a.name || sym,
+          balance: Number(a.balance || 0),
+          usdRate: Number(a.usdRate || state.coinUsdPrice?.[sym] || 0),
+          logo: a.logo || ""
+        });
+      }
+
+      const fallbackSyms = ["BNB", "ETH", "BTC", "DMXC", "SOL", "POL", "TRX"];
+      for (const s of fallbackSyms) {
+        if (!out.some((x) => x.symbol === s)) {
+          out.push({
+            key: `default:${s}`,
+            symbol: s,
+            name: s,
+            networkId: "evm",
+            networkName: "EVM",
+            balance: 0,
+            usdRate: Number(state.coinUsdPrice?.[s] || 0),
+            logo: ""
+          });
+        }
+      }
+      return out;
+    }
+
+    function renderSwapToAssetCatalog(selectedKey = "") {
+      const hostId = "swap-to-asset-catalog";
+      const toSel = document.getElementById("swap-to-symbol");
+      if (!toSel) return;
+
+      let catalog = document.getElementById(hostId);
+      if (!catalog) {
+        catalog = document.createElement("div");
+        catalog.id = hostId;
+        catalog.style.cssText = "margin-top:8px;max-height:190px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;";
+        toSel.parentElement?.appendChild(catalog);
+      }
+
+      const allTo = getAllSwapTargetAssets();
+      catalog.innerHTML = allTo.slice(0, 60).map((a) => {
+        const val = `${a.networkId}::${a.symbol}`;
+        const active = selectedKey === val;
+        const rateNum = Number(a.usdRate || 0);
+        const balNum = Number(a.balance || 0);
+        const avatarHtml = a.logo
+          ? `<img src="${escapeHtml(a.logo)}" alt="${escapeHtml(a.symbol)}" style="width:28px;height:28px;border-radius:50%;object-fit:cover;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" /><span style="display:none;width:28px;height:28px;border-radius:50%;align-items:center;justify-content:center;background:rgba(255,255,255,0.08);font-size:11px;font-weight:700;">${escapeHtml(a.symbol.slice(0, 3))}</span>`
+          : `<span style="display:flex;width:28px;height:28px;border-radius:50%;align-items:center;justify-content:center;background:rgba(255,255,255,0.08);font-size:11px;font-weight:700;">${escapeHtml(a.symbol.slice(0, 3))}</span>`;
+
+        return `
+          <div class="coin-row" onclick="selectSwapToAsset('${escapeHtml(val)}')" style="padding:8px 10px;border-radius:10px;cursor:pointer;border:1px solid ${active ? "var(--accent)" : "var(--border)"};background:${active ? "rgba(255,255,255,0.06)" : "transparent"};">
+            <div class="coin-left" style="gap:8px;align-items:center;">
+              ${avatarHtml}
+              <div>
+                <div class="coin-name" style="font-size:13px;">${escapeHtml(a.symbol)} · ${escapeHtml(a.name)}</div>
+                <div class="coin-meta" style="font-size:11px;">${escapeHtml(a.networkName)} · ${rateNum > 0 ? escapeHtml(formatFiatFromUsd(rateNum)) : "Rate: -"}</div>
+              </div>
+            </div>
+            <div class="coin-right">
+              <div class="coin-bal" style="font-size:12px;">${balNum}</div>
+              <div class="coin-fiat" style="font-size:11px;">${rateNum > 0 ? escapeHtml(formatFiatFromUsd(balNum * rateNum)) : "₹0"}</div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function selectSwapToAsset(compositeVal) {
+      const toSel = document.getElementById("swap-to-symbol");
+      if (!toSel) return;
+      if (!Array.from(toSel.options).some((o) => o.value === compositeVal)) {
+        const opt = document.createElement("option");
+        opt.value = compositeVal;
+        opt.textContent = compositeVal;
+        toSel.appendChild(opt);
+      }
+      toSel.value = compositeVal;
+      renderSwapToAssetCatalog(compositeVal);
+      updateSwapQuotePreview();
+    }
+
     function initSwapScreen() {
-      const symbols = ["BNB", "ETH", "BTC", "DMXC", "SOL", "POL", "TRX"];
+      const allAssets = getAllSwapTargetAssets();
+      const fundedAssets = allAssets.filter((a) => hasPositiveSwapBalance(a));
+      const fromList = fundedAssets.length ? fundedAssets : allAssets;
+
       const fromSel = document.getElementById("swap-from-symbol");
       const toSel = document.getElementById("swap-to-symbol");
-      fromSel.innerHTML = symbols.map((s) => `<option value="${s}">${s}</option>`).join("");
-      toSel.innerHTML = symbols.map((s, idx) => `<option value="${s}" ${idx === 2 ? "selected" : ""}>${s}</option>`).join("");
+      if (!fromSel || !toSel) return;
+
+      fromSel.innerHTML = fromList.map((a) => {
+        const v = `${a.networkId}::${a.symbol}`;
+        return `<option value="${escapeHtml(v)}">${escapeHtml(a.symbol)} (${escapeHtml(a.networkName)}) · Bal: ${Number(a.balance || 0)}</option>`;
+      }).join("");
+
+      toSel.innerHTML = allAssets.map((a, idx) => {
+        const v = `${a.networkId}::${a.symbol}`;
+        const defaultSelect = a.symbol === "BTC" || (!allAssets.some((x) => x.symbol === "BTC") && idx === 0);
+        return `<option value="${escapeHtml(v)}" ${defaultSelect ? "selected" : ""}>${escapeHtml(a.symbol)} (${escapeHtml(a.name)} · ${escapeHtml(a.networkName)})</option>`;
+      }).join("");
+
+      toSel.onchange = () => {
+        renderSwapToAssetCatalog(toSel.value);
+        updateSwapQuotePreview();
+      };
+      fromSel.onchange = () => updateSwapQuotePreview();
+
+      renderSwapToAssetCatalog(toSel.value);
       updateSwapQuotePreview();
+    }
+
+    function parseSwapSelection(rawVal) {
+      const s = String(rawVal || "");
+      if (s.includes("::")) {
+        const [networkId, symbol] = s.split("::");
+        return { networkId, symbol: String(symbol || "").toUpperCase() };
+      }
+      return { networkId: "", symbol: s.toUpperCase() };
     }
 
     function flipSwapAssets() {
       const fromSel = document.getElementById("swap-from-symbol");
       const toSel = document.getElementById("swap-to-symbol");
+      if (!fromSel || !toSel) return;
       const tmp = fromSel.value;
-      fromSel.value = toSel.value;
-      toSel.value = tmp;
+      if (Array.from(fromSel.options).some((o) => o.value === toSel.value)) {
+        fromSel.value = toSel.value;
+      }
+      if (Array.from(toSel.options).some((o) => o.value === tmp)) {
+        toSel.value = tmp;
+      }
+      renderSwapToAssetCatalog(toSel.value);
       updateSwapQuotePreview();
     }
 
     function fillSwapMax() {
-      const fromSym = document.getElementById("swap-from-symbol").value;
-      const found = getCombinedAssets().find((a) => a.symbol === fromSym);
-      document.getElementById("swap-from-amount").value = Number(found?.balance || 0);
+      const fromSel = document.getElementById("swap-from-symbol");
+      const amtInp = document.getElementById("swap-from-amount");
+      if (!fromSel || !amtInp) return;
+      const parsed = parseSwapSelection(fromSel.value);
+      const all = getAllSwapTargetAssets();
+      const found = all.find((a) => a.symbol === parsed.symbol && (!parsed.networkId || a.networkId === parsed.networkId))
+        || all.find((a) => a.symbol === parsed.symbol);
+      amtInp.value = Number(found?.balance || 0);
       updateSwapQuotePreview();
     }
 
     function updateSwapQuotePreview() {
-      const fromSym = document.getElementById("swap-from-symbol").value;
-      const toSym = document.getElementById("swap-to-symbol").value;
-      const amt = Number(document.getElementById("swap-from-amount").value || 0);
-      const found = getCombinedAssets().find((a) => a.symbol === fromSym);
-      document.getElementById("swap-pay-bal").textContent = String(Number(found?.balance || 0));
+      const fromSel = document.getElementById("swap-from-symbol");
+      const toSel = document.getElementById("swap-to-symbol");
+      const amtInp = document.getElementById("swap-from-amount");
+      const toAmtInp = document.getElementById("swap-to-amount");
+      const payBalEl = document.getElementById("swap-pay-bal");
+      if (!fromSel || !toSel || !amtInp || !toAmtInp) return;
 
-      const rFrom = Number(state.coinUsdPrice[fromSym] || 0);
-      const rTo = Number(state.coinUsdPrice[toSym] || 0);
+      const pFrom = parseSwapSelection(fromSel.value);
+      const pTo = parseSwapSelection(toSel.value);
+      const amt = Number(amtInp.value || 0);
+      const all = getAllSwapTargetAssets();
+
+      const foundFrom = all.find((a) => a.symbol === pFrom.symbol && (!pFrom.networkId || a.networkId === pFrom.networkId))
+        || all.find((a) => a.symbol === pFrom.symbol);
+      const foundTo = all.find((a) => a.symbol === pTo.symbol && (!pTo.networkId || a.networkId === pTo.networkId))
+        || all.find((a) => a.symbol === pTo.symbol);
+
+      if (payBalEl) payBalEl.textContent = String(Number(foundFrom?.balance || 0));
+
+      const rFrom = Number(foundFrom?.usdRate || state.coinUsdPrice?.[pFrom.symbol] || 0);
+      const rTo = Number(foundTo?.usdRate || state.coinUsdPrice?.[pTo.symbol] || 0);
       if (!(rFrom > 0) || !(rTo > 0) || !(amt > 0)) {
-        document.getElementById("swap-to-amount").value = "";
+        toAmtInp.value = "";
         return;
       }
       const netUsd = amt * rFrom * 0.995;
       const estOut = netUsd / rTo;
-      document.getElementById("swap-to-amount").value = estOut.toFixed(6);
+      toAmtInp.value = estOut.toFixed(6);
     }
 
     function executeSwapWithPinCheck() {
-      const amt = Number(document.getElementById("swap-from-amount").value || 0);
+      const amt = Number(document.getElementById("swap-from-amount")?.value || 0);
       if (!(amt > 0)) {
         showToast("Enter swap amount");
         return;
       }
       require6DigitPinForTransaction(async () => {
-        const fromSym = document.getElementById("swap-from-symbol").value;
+        const pFrom = parseSwapSelection(document.getElementById("swap-from-symbol")?.value || "");
+        const pTo = parseSwapSelection(document.getElementById("swap-to-symbol")?.value || "");
+        if (!Array.isArray(state.txHistory)) state.txHistory = [];
         state.txHistory.unshift({
           type: "swap",
-          symbol: fromSym,
+          symbol: pFrom.symbol,
+          toSymbol: pTo.symbol,
           amount: amt,
           status: "Confirmed",
           time: Date.now()
         });
-        persistClientState();
-        showToast("Swap confirmed with 6-digit password");
+        if (typeof persistClientState === "function") persistClientState();
+        showToast(`Swap ${pFrom.symbol} → ${pTo.symbol} confirmed`);
       });
     }
 
     function initTradeScreen() {
       changeTradePair(state.activeTradePair || "BTC/USDT");
-      renderPerpetuals();
+      if (typeof renderPerpetuals === "function") renderPerpetuals();
       renderOpenOrders();
     }
 
@@ -3752,17 +3925,26 @@ function openWalletDetailsScreen() {
       state.activeTradePair = pair;
       const baseSym = pair.split("/")[0];
       const px = Number(state.coinUsdPrice[baseSym] || 0);
-      document.getElementById("trade-live-price").textContent = px > 0 ? `$${px.toFixed(4)}` : "Rate: 0";
-      document.getElementById("trade-h24").textContent = "-";
-      document.getElementById("trade-l24").textContent = "-";
-      document.getElementById("trade-v24").textContent = "-";
-      document.getElementById("ob-price-input").value = px > 0 ? px.toFixed(4) : "";
-      document.getElementById("ob-mid-price").textContent = px > 0 ? px.toFixed(4) : "0.00";
+      const livePxEl = document.getElementById("trade-live-price");
+      const h24El = document.getElementById("trade-h24");
+      const l24El = document.getElementById("trade-l24");
+      const v24El = document.getElementById("trade-v24");
+      const obPxInp = document.getElementById("ob-price-input");
+      const obMidEl = document.getElementById("ob-mid-price");
+      const chartBox = document.getElementById("trade-chart-box");
+      const asksEl = document.getElementById("ob-asks-list");
+      const bidsEl = document.getElementById("ob-bids-list");
+
+      if (livePxEl) livePxEl.textContent = px > 0 ? `$${px.toFixed(4)}` : "Rate: 0";
+      if (h24El) h24El.textContent = "-";
+      if (l24El) l24El.textContent = "-";
+      if (v24El) v24El.textContent = "-";
+      if (obPxInp) obPxInp.value = px > 0 ? px.toFixed(4) : "";
+      if (obMidEl) obMidEl.textContent = px > 0 ? px.toFixed(4) : "0.00";
       calcOrderBookTotal();
-      document.getElementById("trade-chart-box").innerHTML =
-        `<div style="height:100%;display:flex;align-items:center;justify-content:center;color:var(--text-sub);font-size:12px;">Live RPC / Order Book Mode</div>`;
-      document.getElementById("ob-asks-list").innerHTML = "";
-      document.getElementById("ob-bids-list").innerHTML = "";
+      if (chartBox) chartBox.innerHTML = `<div style="height:100%;display:flex;align-items:center;justify-content:center;color:var(--text-sub);font-size:12px;">Live RPC / Order Book Mode</div>`;
+      if (asksEl) asksEl.innerHTML = "";
+      if (bidsEl) bidsEl.innerHTML = "";
     }
 
     function refreshTradeBook() {
@@ -3779,6 +3961,7 @@ function openWalletDetailsScreen() {
       const buyBtn = document.getElementById("ob-side-buy");
       const sellBtn = document.getElementById("ob-side-sell");
       const subBtn = document.getElementById("ob-submit-btn");
+      if (!buyBtn || !sellBtn || !subBtn) return;
       if (side === "buy") {
         buyBtn.className = "primary-btn";
         buyBtn.style.padding = "8px";
@@ -3801,7 +3984,8 @@ function openWalletDetailsScreen() {
     function calcOrderBookTotal() {
       const p = Number(document.getElementById("ob-price-input")?.value || 0);
       const a = Number(document.getElementById("ob-amount-input")?.value || 0);
-      document.getElementById("ob-total-out").textContent = `${(p * a).toFixed(4)} USDT`;
+      const totEl = document.getElementById("ob-total-out");
+      if (totEl) totEl.textContent = `${(p * a).toFixed(4)} USDT`;
     }
 
     function submitOrderBookTicket() {
@@ -3811,23 +3995,24 @@ function openWalletDetailsScreen() {
         showToast("Enter valid price and amount");
         return;
       }
+      if (!Array.isArray(state.openOrders)) state.openOrders = [];
       state.openOrders.unshift({
         pair: state.activeTradePair,
-        side: state.orderBookSide.toUpperCase(),
+        side: String(state.orderBookSide || "buy").toUpperCase(),
         price: p,
         amount: a,
         total: (p * a).toFixed(4),
         time: new Date().toLocaleTimeString()
       });
-      persistClientState();
+      if (typeof persistClientState === "function") persistClientState();
       renderOpenOrders();
-      showToast(`${state.orderBookSide.toUpperCase()} order queued on ${state.activeTradePair}`);
+      showToast(`${String(state.orderBookSide || "buy").toUpperCase()} order queued on ${state.activeTradePair}`);
     }
 
     function renderOpenOrders() {
       const wrap = document.getElementById("trade-open-orders");
       if (!wrap) return;
-      if (!state.openOrders.length) {
+      if (!Array.isArray(state.openOrders) || !state.openOrders.length) {
         wrap.innerHTML = "";
         return;
       }
@@ -3852,9 +4037,12 @@ function openWalletDetailsScreen() {
 
     function switchMarketTab(tab) {
       document.querySelectorAll('[data-mtab]').forEach((b) => b.classList.toggle("active", b.dataset.mtab === tab));
-      document.getElementById("market-sub-coin").style.display = tab === "coin" ? "block" : "none";
-      document.getElementById("market-sub-stocks").style.display = tab === "stocks" ? "block" : "none";
-      document.getElementById("market-sub-news").style.display = tab === "news" ? "block" : "none";
+      const coinSub = document.getElementById("market-sub-coin");
+      const stocksSub = document.getElementById("market-sub-stocks");
+      const newsSub = document.getElementById("market-sub-news");
+      if (coinSub) coinSub.style.display = tab === "coin" ? "block" : "none";
+      if (stocksSub) stocksSub.style.display = tab === "stocks" ? "block" : "none";
+      if (newsSub) newsSub.style.display = tab === "news" ? "block" : "none";
       if (tab === "stocks") renderMarketStocksRows();
     }
 
@@ -3884,6 +4072,7 @@ function openWalletDetailsScreen() {
       else if (state.marketCategory === "Hot") list = baseCoins.slice(0, 4);
 
       const container = document.getElementById("market-rows-container");
+      if (!container) return;
       if (!list.length) {
         container.innerHTML = `<div class="card" style="text-align:center;color:var(--text-sub);font-size:13px;margin-top:8px;">No assets in this category.</div>`;
         return;
@@ -3906,14 +4095,16 @@ function openWalletDetailsScreen() {
     }
 
     function renderMarketStocksRows() {
-      const stocks = getCombinedAssets().filter((a) => a.assetType === "stock");
-      document.getElementById("market-stocks-container").innerHTML = stocks
+      const stocks = (typeof getCombinedAssets === "function" ? getCombinedAssets() : []).filter((a) => a.assetType === "stock");
+      const box = document.getElementById("market-stocks-container");
+      if (!box) return;
+      box.innerHTML = stocks
         .map((st) => {
           const rateNum = Number(st.usdRate || 0);
           return `
           <div class="coin-row" style="margin-bottom: 8px;" onclick="openCoinDetailScreen('${encodeURIComponent(st.key)}')">
             <div class="coin-left">
-              <div class="coin-avatar">${escapeHtml(st.symbol.slice(0, 3))}</div>
+              <div class="coin-avatar">${escapeHtml(String(st.symbol || "").slice(0, 3))}</div>
               <div>
                 <div class="coin-name">${escapeHtml(st.symbol)}</div>
                 <div class="coin-meta">${escapeHtml(st.name)}</div>
@@ -3971,7 +4162,7 @@ function openWalletDetailsScreen() {
       state.coinUsdPrice.DMX = Number(state.coinUsdPrice.DMX || 0) > 0 ? Number(state.coinUsdPrice.DMX) : 0;
       state.coinUsdPrice.DMXC = Number(state.coinUsdPrice.DMXC || 0) > 0 ? Number(state.coinUsdPrice.DMXC) : 0;
 
-      await refreshLiveOnChainBalances();
+      if (typeof refreshLiveOnChainBalances === "function") await refreshLiveOnChainBalances();
       renderMarketRows();
       showToast("Live rates & RPC balances updated");
     }
@@ -3989,25 +4180,55 @@ function openWalletDetailsScreen() {
 
     function openUrlInAppBrowser(url) {
       if (!/^https?:\/\//i.test(url)) return;
-      const w = getActiveWallet();
-      const addrParam = w?.evmMasterAddress ? encodeURIComponent(w.evmMasterAddress) : "";
-      const finalUrl = addrParam
-        ? `${url}${url.includes("?") ? "&" : "?"}walletAddress=${addrParam}`
-        : url;
+      state.currentExploreUrl = url;
+      if (typeof showScreen === "function" && document.getElementById("screen-explore")) {
+        showScreen("screen-explore");
+      }
+      injectExplorerSearchBoxIntoExploreTab();
 
-      openModal(`
-        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px;">
-          <div style="font-size: 12px; font-weight: 700; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(url)}</div>
-          <div style="display: flex; gap: 6px; flex-shrink: 0;">
-            <a class="filter-pill-btn" style="text-decoration: none;" href="${escapeHtml(finalUrl)}" target="_blank" rel="noopener noreferrer">↗ Tab</a>
-            <button class="icon-btn" onclick="closeModal()">✕</button>
+      const w = typeof getActiveWallet === "function" ? getActiveWallet() : null;
+      const addrParam = w?.evmMasterAddress ? encodeURIComponent(w.evmMasterAddress) : "";
+      const sep = url.includes("?") ? "&" : "?";
+      const finalUrl = addrParam ? `${url}${sep}walletAddress=${addrParam}` : url;
+
+      let embedHost = document.getElementById("dimex-explore-inline-dapp");
+      if (!embedHost) {
+        const exploreSec = document.getElementById("screen-explore");
+        if (exploreSec) {
+          embedHost = document.createElement("div");
+          embedHost.id = "dimex-explore-inline-dapp";
+          embedHost.className = "card";
+          embedHost.style.marginBottom = "12px";
+          exploreSec.insertBefore(embedHost, exploreSec.firstChild);
+        }
+      }
+
+      if (embedHost) {
+        embedHost.innerHTML = `
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px;">
+            <div style="font-size: 12px; font-weight: 700; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(url)}</div>
+            <div style="display: flex; gap: 6px; flex-shrink: 0;">
+              <a class="filter-pill-btn" style="text-decoration: none;" href="${escapeHtml(finalUrl)}" target="_blank" rel="noopener noreferrer">↗ Tab</a>
+              <button class="icon-btn" onclick="const h=document.getElementById('dimex-explore-inline-dapp');if(h)h.remove();">✕</button>
+            </div>
           </div>
-        </div>
-        <div style="font-size: 11px; color: var(--text-sub); margin-bottom: 8px;">
-          Connected Wallet: <strong style="color: var(--text-main);">${escapeHtml(w?.evmMasterAddress || "Not connected")}</strong>
-        </div>
-        <iframe src="${escapeHtml(finalUrl)}" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" style="width: 100%; height: 65vh; border: 1px solid var(--border); border-radius: 12px; background: #ffffff;"></iframe>
-      `);
+          <div style="font-size: 11px; color: var(--text-sub); margin-bottom: 8px;">
+            Connected Wallet: <strong style="color: var(--text-main);">${escapeHtml(w?.evmMasterAddress || "Not connected")}</strong>
+          </div>
+          <iframe src="${escapeHtml(finalUrl)}" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" style="width: 100%; height: 62vh; border: 1px solid var(--border); border-radius: 12px; background: #ffffff;"></iframe>
+        `;
+      } else {
+        openModal(`
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px;">
+            <div style="font-size: 12px; font-weight: 700; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(url)}</div>
+            <div style="display: flex; gap: 6px; flex-shrink: 0;">
+              <a class="filter-pill-btn" style="text-decoration: none;" href="${escapeHtml(finalUrl)}" target="_blank" rel="noopener noreferrer">↗ Tab</a>
+              <button class="icon-btn" onclick="closeModal()">✕</button>
+            </div>
+          </div>
+          <iframe src="${escapeHtml(finalUrl)}" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" style="width: 100%; height: 65vh; border: 1px solid var(--border); border-radius: 12px; background: #ffffff;"></iframe>
+        `);
+      }
     }
 
     async function handleExploreTopSearch(rawQuery) {
@@ -4056,10 +4277,12 @@ function openWalletDetailsScreen() {
 
     function filterExploreItems() {
       const q = (document.getElementById("explore-search-input")?.value || "").trim().toLowerCase();
-      const items = state.exploreItems.filter(
-        (i) => !q || i.title.toLowerCase().includes(q) || i.category.toLowerCase().includes(q)
+      const items = (Array.isArray(state.exploreItems) ? state.exploreItems : []).filter(
+        (i) => !q || String(i.title || "").toLowerCase().includes(q) || String(i.category || "").toLowerCase().includes(q)
       );
-      document.getElementById("explore-items-list").innerHTML = items
+      const listEl = document.getElementById("explore-items-list");
+      if (!listEl) return;
+      listEl.innerHTML = items
         .map((i, idx) => {
           const action = i.url
             ? `openUrlInAppBrowser(state.exploreItems[${idx}].url)`
@@ -4083,9 +4306,9 @@ function openWalletDetailsScreen() {
       }
 
       const activeNet =
-        state.networks.find((n) => n.id === state.selectedNetworkFilter) ||
-        state.networks.find((n) => n.family === "evm");
-      const rpcList = getRpcListForNetwork(activeNet);
+        (Array.isArray(state.networks) ? state.networks : []).find((n) => n.id === state.selectedNetworkFilter) ||
+        (Array.isArray(state.networks) ? state.networks.find((n) => n.family === "evm") : null);
+      const rpcList = typeof getRpcListForNetwork === "function" ? getRpcListForNetwork(activeNet) : [];
 
       if (!rpcList.length) {
         return `<div style="color: var(--red);">No RPC URL found for ${escapeHtml(activeNet?.name || "selected network")}. Add RPC in Add Custom Network.</div>`;
@@ -4152,8 +4375,8 @@ function openWalletDetailsScreen() {
       }
 
       const activeNet =
-        state.networks.find((n) => n.id === state.selectedNetworkFilter) ||
-        state.networks.find((n) => n.family === "evm");
+        (Array.isArray(state.networks) ? state.networks : []).find((n) => n.id === state.selectedNetworkFilter) ||
+        (Array.isArray(state.networks) ? state.networks.find((n) => n.family === "evm") : null);
       outBox.innerHTML = `<div style="color: var(--text-sub);">Searching via ${escapeHtml(activeNet?.name || "RPC")}...</div>`;
       outBox.innerHTML = await queryBuiltInExplorerHtml(q);
     }
@@ -4183,6 +4406,7 @@ function openWalletDetailsScreen() {
         exploreSec.appendChild(card);
       }
     }
+
 
     function syncDmxProviderState() {
       const w = getActiveWallet();
