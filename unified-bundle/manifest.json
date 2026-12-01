@@ -1,0 +1,8 @@
+{
+  "name": "dimex-unified-wallet-bundle",
+  "version": "1.0.0",
+  "primaryUi": "/var/www/dimex-wallet-ui/index.html",
+  "walletBackendDir": "/root/dimex-wallet",
+  "singleBalanceSource": "activeWallet.receiveAddresses + RPC + state.coinUsdPrice",
+  "surfaces": ["receive", "manage-coin", "dashboard", "send-positive-only", "swap"]
+}

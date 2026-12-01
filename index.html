@@ -2077,7 +2077,7 @@
 
     const state = {
       theme: localStorage.getItem("dimex_theme") || "dark",
-      currency: localStorage.getItem("dimex_currency") || "INR",
+      currency: localStorage.getItem("dimex_currency") || "USD",
       hideBalance: false,
       wallets: safeJsonParse(localStorage.getItem("dimex_wallets_v5"), []),
       activeWalletId: localStorage.getItem("dimex_active_wallet_v5") || "",
@@ -2573,7 +2573,8 @@
       // 4) Portfolio valuation across networks + tokens + stocks
       for (const r of w.receiveAddresses) {
         const sym = String(r.symbol || "").toUpperCase();
-        const rate = Number(state.coinUsdPrice[sym] ?? r.usdRate ?? 0);
+        const isDmx = sym === "DMXC" || String(r.networkId || "").toLowerCase() === "dimex";
+        const rate = isDmx ? 0 : Number(state.coinUsdPrice[sym] ?? r.usdRate ?? 0);
         r.usdRate = rate;
         r.usdValue = Number(r.balance || 0) * rate;
         totalUsd += r.usdValue;
@@ -4689,8 +4690,8 @@
         }
       } catch (_) {}
 
-      state.coinUsdPrice.DMX = Number(state.coinUsdPrice.DMX || 0) > 0 ? Number(state.coinUsdPrice.DMX) : 0;
-      state.coinUsdPrice.DMXC = Number(state.coinUsdPrice.DMXC || 0) > 0 ? Number(state.coinUsdPrice.DMXC) : 0;
+      state.coinUsdPrice.DMX = 0;
+      state.coinUsdPrice.DMXC = 0;
 
       if (typeof refreshLiveOnChainBalances === "function") await refreshLiveOnChainBalances();
       renderMarketRows();
@@ -9172,7 +9173,15 @@
 
   function fmtRate(usd) {
     const n = Number(usd || 0);
-    if (!(n > 0)) return "Rate: -";
+    if (!(n > 0)) {
+      try {
+        const cur = window.state?.currency || "USD";
+        const sym = window.state?.currencySymbols?.[cur] || (cur === "USD" ? "$" : `${cur} `);
+        return `${sym}0`;
+      } catch (_) {
+        return "$0";
+      }
+    }
     if (typeof window.formatFiatFromUsd === "function") return window.formatFiatFromUsd(n);
     return n < 0.01 ? `$${n.toFixed(6)}` : `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
   }
@@ -9204,6 +9213,19 @@
       window.state?.balances,
       window.state?.liveBalances
     ];
+    try {
+      const aw = typeof getActiveWallet === "function" ? getActiveWallet() : null;
+      if (aw && Array.isArray(aw.receiveAddresses)) {
+        for (const r of aw.receiveAddresses) {
+          const rSym = String(r.symbol || "").toUpperCase();
+          const rNid = String(r.networkId || "").toLowerCase();
+          if ((rNid === nid && rSym === sym) || (!rNid && rSym === sym)) {
+            const val = Number(r.balance);
+            if (Number.isFinite(val)) return val;
+          }
+        }
+      }
+    } catch (_) {}
     for (const pool of pools) {
       if (!pool || typeof pool !== "object") continue;
       for (const k of [item.key, `${nid}:${sym}`, `${sym}:${nid}`, `${nid}_${sym}`, sym, nid]) {
@@ -9232,6 +9254,11 @@
     const out = [];
 
     for (const n of nets) {
+      if (String(n.symbol || "").toUpperCase() === "DMXC" || String(n.id || "").toLowerCase() === "dimex") {
+        n.price_usd = 0;
+        n.change_24h = 0;
+        n.market_cap = 10000000000;
+      }
       const sym = String(n.symbol || "").toUpperCase();
       const nid = String(n.id || sym).toLowerCase();
       const item = {
@@ -9333,9 +9360,15 @@
   function logoHtml(src, sym, sizePx) {
     const fb = String(sym || "TOK").slice(0, 3);
     const safeSrc = String(src || "").replace(/'/g, "%27");
+    const alt1 = safeSrc.endsWith(".svg") ? safeSrc.slice(0, -4) + ".png" : "";
+    const alt2 = safeSrc.endsWith(".svg") ? safeSrc.slice(0, -4) + ".webp" : "";
+    const onErr = `const step=Number(this.dataset.fbStep||0);` +
+      (alt1 ? `if(step===0&&'${alt1}'){this.dataset.fbStep='1';this.src='${alt1}';return;}` : ``) +
+      (alt2 ? `if(step===1&&'${alt2}'){this.dataset.fbStep='2';this.src='${alt2}';return;}` : ``) +
+      `this.style.display='none';const f=this.parentElement.querySelector('[data-fb]');if(f)f.style.display='flex';`;
     return `<div style="position:relative;width:${sizePx}px;height:${sizePx}px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#1c212b;color:#f2b92e;font-size:11px;font-weight:800;flex-shrink:0;">` +
       `<span data-fb="1" style="pointer-events:none;">${fb}</span>` +
-      `<img src="${safeSrc}" alt="${fb}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#1c212b;" onload="this.style.display='block';const f=this.parentElement.querySelector('[data-fb]');if(f)f.style.display='none';" onerror="this.style.display='none';const f=this.parentElement.querySelector('[data-fb]');if(f)f.style.display='flex';" />` +
+      `<img src="${safeSrc}" data-fb-step="0" alt="${fb}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#1c212b;" onload="this.style.display='block';const f=this.parentElement.querySelector('[data-fb]');if(f)f.style.display='none';" onerror="${onErr}" />` +
       `</div>`;
   }
 
@@ -9365,7 +9398,7 @@ function renderDashboardTickedOnly() {
                 <div class="coin-name" style="font-weight:700;font-size:14px;color:#f8fafc;">${a.symbol} <span style="font-size:11px;color:#94a3b8;font-weight:500;">(${a.networkName || ""})</span></div>
                 <div class="coin-meta" style="font-size:12px;color:#eab308;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                   <span>${fmtRate(a.usdRate)}</span>
-                  ${fmtChange(a.change24h)}
+                  ${(String(a.symbol || "").toUpperCase() === "DMXC" || String(a.networkId || a.id || "").toLowerCase() === "dimex") ? `<span style="color:#94a3b8;">0%</span>` : fmtChange(a.change24h)}
                 </div>
               </div>
             </div>
@@ -9498,10 +9531,12 @@ function renderManage() {
           <div style="min-width:0;">
             <div class="coin-name" style="font-weight:700;font-size:14px;color:#f8fafc;">${a.symbol} <span style="font-size:11px;color:#94a3b8;font-weight:500;">${a.name}</span></div>
             <div class="coin-meta" style="font-size:12px;color:#eab308;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span>${fmtRate(a.usdRate)}</span>
+              ${(String(a.symbol || "").toUpperCase() === "DMXC" || String(a.networkId || a.id || "").toLowerCase() === "dimex")
+                ? `<span>$0</span><span style="color:#94a3b8;font-size:11px;">MCap: $10.00B</span>`
+                : `<span>${fmtRate(a.usdRate)}</span>
               ${fmtChange(a.change24h)}
               <span style="color:#94a3b8;font-size:11px;">Vol 24h: ${fmtCompact(a.volume24h)}</span>
-              <span style="color:#94a3b8;font-size:11px;">MCap: ${fmtCompact(a.marketCap)}</span>
+              <span style="color:#94a3b8;font-size:11px;">MCap: ${fmtCompact(a.marketCap)}</span>`}
             </div>
           </div>
         </div>
