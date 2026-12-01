@@ -1641,24 +1641,215 @@
       </div>
 
       <div class="list-group">
-        <button class="list-item" onclick="toggleThemeMode()">
-          <span>Appearance</span>
-          <span class="list-item-val"><strong id="appearance-value">Dark Mode</strong> &gt;</span>
-        </button>
-        <div class="list-item">
-          <span>Fiat Currency</span>
-          <select id="fiat-currency-select" class="filter-pill-btn" onchange="changeFiatCurrency(this.value)">
-            <option value="INR" selected>₹ INR</option>
-            <option value="USD">$ USD</option>
-            <option value="USDT">₮ USDT</option>
-            <option value="EUR">€ EUR</option>
-            <option value="AED">د.إ AED</option>
-            <option value="GBP">£ GBP</option>
-            <option value="JPY">¥ JPY</option>
-            <option value="SGD">S$ SGD</option>
-          </select>
+  <button class="list-item" onclick="toggleThemeMode()">
+    <span>Appearance</span>
+    <span class="list-item-val"><strong id="appearance-value">Dark Mode</strong> &gt;</span>
+  </button>
+  <button type="button" class="list-item" onclick="openFiatCurrencyPage()">
+    <span>Fiat Currency</span>
+    <span class="list-item-val">
+      <span id="fiat-currency-badge" style="display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,0.08);border:1px solid var(--border,#2a2f3a);font-weight:700;">
+        <span id="fiat-currency-symbol-icon">₮</span>
+        <span id="fiat-currency-label">USDT</span>
+      </span>
+      &gt;
+    </span>
+  </button>
+  <select id="fiat-currency-select" style="display:none;" onchange="changeFiatCurrency(this.value)">
+    <option value="USDT" selected>₮ USDT</option>
+    <option value="USD">$ USD</option>
+    <option value="INR">₹ INR</option>
+    <option value="EUR">€ EUR</option>
+    <option value="AED">د.إ AED</option>
+    <option value="GBP">£ GBP</option>
+    <option value="JPY">¥ JPY</option>
+    <option value="SGD">S$ SGD</option>
+    <option value="CAD">C$ CAD</option>
+    <option value="AUD">A$ AUD</option>
+    <option value="CNY">¥ CNY</option>
+    <option value="KRW">₩ KRW</option>
+    <option value="CHF">CHF</option>
+    <option value="HKD">HK$ HKD</option>
+    <option value="NZD">NZ$ NZD</option>
+    <option value="THB">฿ THB</option>
+    <option value="MYR">RM MYR</option>
+    <option value="IDR">Rp IDR</option>
+    <option value="PHP">₱ PHP</option>
+    <option value="VND">₫ VND</option>
+    <option value="SAR">﷼ SAR</option>
+    <option value="QAR">﷼ QAR</option>
+    <option value="KWD">KD KWD</option>
+    <option value="BHD">BD BHD</option>
+    <option value="OMR">OMR</option>
+    <option value="TRY">₺ TRY</option>
+    <option value="RUB">₽ RUB</option>
+    <option value="BRL">R$ BRL</option>
+    <option value="MXN">MX$ MXN</option>
+    <option value="ZAR">R ZAR</option>
+    <option value="SEK">kr SEK</option>
+    <option value="NOK">kr NOK</option>
+    <option value="DKK">kr DKK</option>
+    <option value="PLN">zł PLN</option>
+    <option value="BTC">₿ BTC</option>
+    <option value="ETH">Ξ ETH</option>
+  </select>
+</div>
+
+<script id="dimex-fiat-currency-page-script">
+(() => {
+  const FIAT_META = {
+    USDT: { sym: "₮", name: "Tether USD", color: "#26A17B", bg: "rgba(38,161,123,0.18)" },
+    USD:  { sym: "$", name: "US Dollar", color: "#22C55E", bg: "rgba(34,197,94,0.18)" },
+    INR:  { sym: "₹", name: "Indian Rupee", color: "#F59E0B", bg: "rgba(245,158,11,0.18)" },
+    EUR:  { sym: "€", name: "Euro", color: "#3B82F6", bg: "rgba(59,130,246,0.18)" },
+    AED:  { sym: "د.إ", name: "UAE Dirham", color: "#10B981", bg: "rgba(16,185,129,0.18)" },
+    GBP:  { sym: "£", name: "British Pound", color: "#8B5CF6", bg: "rgba(139,92,246,0.18)" },
+    JPY:  { sym: "¥", name: "Japanese Yen", color: "#EF4444", bg: "rgba(239,68,68,0.18)" },
+    SGD:  { sym: "S$", name: "Singapore Dollar", color: "#06B6D4", bg: "rgba(6,182,212,0.18)" },
+    CAD:  { sym: "C$", name: "Canadian Dollar", color: "#F97316", bg: "rgba(249,115,22,0.18)" },
+    AUD:  { sym: "A$", name: "Australian Dollar", color: "#14B8A6", bg: "rgba(20,184,166,0.18)" },
+    CNY:  { sym: "¥", name: "Chinese Yuan", color: "#E11D48", bg: "rgba(225,29,72,0.18)" },
+    KRW:  { sym: "₩", name: "South Korean Won", color: "#6366F1", bg: "rgba(99,102,241,0.18)" },
+    CHF:  { sym: "CHF", name: "Swiss Franc", color: "#EC4899", bg: "rgba(236,72,153,0.18)" },
+    HKD:  { sym: "HK$", name: "Hong Kong Dollar", color: "#A855F7", bg: "rgba(168,85,247,0.18)" },
+    NZD:  { sym: "NZ$", name: "New Zealand Dollar", color: "#0EA5E9", bg: "rgba(14,165,233,0.18)" },
+    THB:  { sym: "฿", name: "Thai Baht", color: "#84CC16", bg: "rgba(132,204,22,0.18)" },
+    MYR:  { sym: "RM", name: "Malaysian Ringgit", color: "#FBBF24", bg: "rgba(251,191,36,0.18)" },
+    IDR:  { sym: "Rp", name: "Indonesian Rupiah", color: "#FB7185", bg: "rgba(251,113,133,0.18)" },
+    PHP:  { sym: "₱", name: "Philippine Peso", color: "#38BDF8", bg: "rgba(56,189,248,0.18)" },
+    VND:  { sym: "₫", name: "Vietnamese Dong", color: "#34D399", bg: "rgba(52,211,153,0.18)" },
+    SAR:  { sym: "﷼", name: "Saudi Riyal", color: "#2DD4BF", bg: "rgba(45,212,191,0.18)" },
+    QAR:  { sym: "﷼", name: "Qatari Riyal", color: "#C084FC", bg: "rgba(192,132,252,0.18)" },
+    KWD:  { sym: "KD", name: "Kuwaiti Dinar", color: "#F472B6", bg: "rgba(244,114,182,0.18)" },
+    BHD:  { sym: "BD", name: "Bahraini Dinar", color: "#60A5FA", bg: "rgba(96,165,250,0.18)" },
+    OMR:  { sym: "OMR", name: "Omani Rial", color: "#4ADE80", bg: "rgba(74,222,128,0.18)" },
+    TRY:  { sym: "₺", name: "Turkish Lira", color: "#F87171", bg: "rgba(248,113,113,0.18)" },
+    RUB:  { sym: "₽", name: "Russian Ruble", color: "#818CF8", bg: "rgba(129,140,248,0.18)" },
+    BRL:  { sym: "R$", name: "Brazilian Real", color: "#A3E635", bg: "rgba(163,230,53,0.18)" },
+    MXN:  { sym: "MX$", name: "Mexican Peso", color: "#FACC15", bg: "rgba(250,204,21,0.18)" },
+    ZAR:  { sym: "R", name: "South African Rand", color: "#22D3EE", bg: "rgba(34,211,238,0.18)" },
+    SEK:  { sym: "kr", name: "Swedish Krona", color: "#93C5FD", bg: "rgba(147,197,253,0.18)" },
+    NOK:  { sym: "kr", name: "Norwegian Krone", color: "#FCA5A5", bg: "rgba(252,165,165,0.18)" },
+    DKK:  { sym: "kr", name: "Danish Krone", color: "#FDBA74", bg: "rgba(253,186,116,0.18)" },
+    PLN:  { sym: "zł", name: "Polish Zloty", color: "#6EE7B7", bg: "rgba(110,231,183,0.18)" },
+    BTC:  { sym: "₿", name: "Bitcoin", color: "#F7931A", bg: "rgba(247,147,26,0.18)" },
+    ETH:  { sym: "Ξ", name: "Ethereum", color: "#627EEA", bg: "rgba(98,126,234,0.18)" }
+  };
+
+  function currencyAvatarHtml(code) {
+    const up = String(code || "USDT").toUpperCase();
+    const m = FIAT_META[up] || { sym: up.slice(0, 2), name: up, color: "#00D4AA", bg: "rgba(0,212,170,0.18)" };
+    return `
+      <span style="width:36px;height:36px;min-width:36px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:${m.bg};color:${m.color};border:1px solid ${m.color};font-weight:800;font-size:13px;">
+        ${escapeHtml(m.sym)}
+      </span>
+    `;
+  }
+
+  function getCurrentFiatCode() {
+    try {
+      if (typeof state === "object" && state && state.fiatCurrency) {
+        return String(state.fiatCurrency).toUpperCase();
+      }
+    } catch (_) {}
+    const sel = document.getElementById("fiat-currency-select");
+    return sel && sel.value ? String(sel.value).toUpperCase() : "USDT";
+  }
+
+  function syncFiatBadge() {
+    const code = getCurrentFiatCode();
+    const m = FIAT_META[code] || { sym: "₮", name: code };
+    const iconEl = document.getElementById("fiat-currency-symbol-icon");
+    const labelEl = document.getElementById("fiat-currency-label");
+    if (iconEl) iconEl.textContent = m.sym;
+    if (labelEl) labelEl.textContent = code;
+    const sel = document.getElementById("fiat-currency-select");
+    if (sel && sel.value !== code && Array.from(sel.options).some((o) => o.value === code)) {
+      sel.value = code;
+    }
+  }
+
+  window.selectFiatCurrencyFromPage = function (code) {
+    const up = String(code || "USDT").toUpperCase();
+    const sel = document.getElementById("fiat-currency-select");
+    if (sel) {
+      if (!Array.from(sel.options).some((o) => o.value === up)) {
+        const opt = document.createElement("option");
+        opt.value = up;
+        opt.textContent = up;
+        sel.appendChild(opt);
+      }
+      sel.value = up;
+    }
+    try {
+      if (typeof state === "object" && state) {
+        state.fiatCurrency = up;
+      }
+    } catch (_) {}
+    if (typeof window.changeFiatCurrency === "function") {
+      try { window.changeFiatCurrency(up); } catch (_) {}
+    } else {
+      try {
+        if (typeof persistClientState === "function") persistClientState();
+        if (typeof renderWalletHome === "function") renderWalletHome();
+      } catch (_) {}
+    }
+    syncFiatBadge();
+    if (typeof window.closeModal === "function") window.closeModal();
+    if (typeof window.showToast === "function") window.showToast(`Currency set to ${up}`);
+  };
+
+  window.openFiatCurrencyPage = function () {
+    const current = getCurrentFiatCode();
+    const fxObj = (typeof window.FX_FROM_USD === "object" && window.FX_FROM_USD) ? window.FX_FROM_USD : {};
+    const orderedCodes = ["USDT", "USD", "INR", "EUR", "AED", "GBP", "JPY", "SGD", ...Object.keys(fxObj).filter((k) => !["USDT","USD","INR","EUR","AED","GBP","JPY","SGD"].includes(k))];
+    const uniqueCodes = Array.from(new Set(orderedCodes));
+
+    const html = `
+      <div style="background:var(--bg-card,#12151c);color:var(--text-main,#f3f4f6);border-radius:16px;padding:4px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <div>
+            <h3 style="margin:0;font-size:17px;">Fiat Currency</h3>
+            <div style="font-size:12px;color:var(--text-sub,#9ca3af);">Default: USDT · Tap any currency to apply</div>
+          </div>
+          <button type="button" class="icon-btn" onclick="closeModal()">✕</button>
+        </div>
+        <div style="max-height:62vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-right:2px;">
+          ${uniqueCodes.map((code) => {
+            const meta = FIAT_META[code] || { sym: code.slice(0, 2), name: code };
+            const rateVal = Number(fxObj[code] ?? (code === "USDT" || code === "USD" ? 1 : 0));
+            const active = code === current;
+            return `
+              <button type="button" onclick="selectFiatCurrencyFromPage('${escapeHtml(code)}')"
+                style="display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;padding:10px 12px;border-radius:12px;cursor:pointer;background:${active ? "rgba(0,212,170,0.12)" : "var(--bg-elevated,#181c26)"};color:var(--text-main,#f3f4f6);border:1px solid ${active ? "var(--accent,#00d4aa)" : "var(--border,#262b38)"};">
+                <span style="display:flex;align-items:center;gap:10px;min-width:0;">
+                  ${currencyAvatarHtml(code)}
+                  <span style="display:flex;flex-direction:column;min-width:0;">
+                    <strong style="font-size:14px;">${escapeHtml(code)}</strong>
+                    <span style="font-size:11px;color:var(--text-sub,#9ca3af);">${escapeHtml(meta.name)}${rateVal > 0 && code !== "USD" ? ` · 1 USD = ${rateVal}` : ""}</span>
+                  </span>
+                </span>
+                <span style="font-weight:800;font-size:15px;color:${active ? "var(--accent,#00d4aa)" : "var(--text-sub,#9ca3af)"};">${active ? "✓" : escapeHtml(meta.sym)}</span>
+              </button>
+            `;
+          }).join("")}
         </div>
       </div>
+    `;
+
+    if (typeof window.openModal === "function") {
+      window.openModal(html);
+    }
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", syncFiatBadge, { once: true });
+  } else {
+    syncFiatBadge();
+  }
+})();
+</script>
+
 
       <div class="list-group">
         <div class="list-item">
