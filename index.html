@@ -7094,7 +7094,7 @@ function openWalletDetailsScreen() {
     });
   }
 
-  function openCenteredActionModal() {
+    function openCenteredActionModal() {
     purgeModalsAndOverlays();
     const wrap = document.createElement("div");
     wrap.setAttribute("data-dimex-plus-menu", "1");
@@ -7207,16 +7207,28 @@ function openWalletDetailsScreen() {
     }
   }, true);
 
-  const observer = new MutationObserver(() => syncScreenHeaders());
+  let syncingHeaders = false;
+  function runSyncHeadersSafe() {
+    if (syncingHeaders || typeof syncScreenHeaders !== "function") return;
+    syncingHeaders = true;
+    try {
+      syncScreenHeaders();
+    } finally {
+      setTimeout(() => { syncingHeaders = false; }, 30);
+    }
+  }
+
+  const observer = new MutationObserver(() => runSyncHeadersSafe());
   observer.observe(document.documentElement, { childList: true, subtree: true });
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", syncScreenHeaders);
+    document.addEventListener("DOMContentLoaded", runSyncHeadersSafe);
   } else {
-    syncScreenHeaders();
+    runSyncHeadersSafe();
   }
 })();
 </script>
+
 <script id="dimex-step-by-step-back-fix">
 (() => {
   // Remove older conflicting nav listener behavior by overriding with clean stack manager
