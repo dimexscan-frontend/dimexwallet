@@ -3222,7 +3222,7 @@
         .join("");
     }
 
-    function detailActionSend() {
+        function detailActionSend() {
       const a = state.selectedDetailAsset;
       if (!a) return;
       selectSendAsset(a.networkId, a.symbol);
@@ -3309,11 +3309,13 @@
     }
 
     function toggleCoinTickForEntrance(key) {
-      if (state.tickedCoinKeys.includes(key)) {
-        state.tickedCoinKeys = state.tickedCoinKeys.filter((k) => k !== key);
+      const cleanKey = decodeURIComponent(String(key || ""));
+      if (!cleanKey) return;
+      if (state.tickedCoinKeys.includes(cleanKey)) {
+        state.tickedCoinKeys = state.tickedCoinKeys.filter((k) => k !== cleanKey);
       } else {
-        state.tickedCoinKeys.unshift(key);
-        state.hiddenCoinKeys = state.hiddenCoinKeys.filter((k) => k !== key);
+        state.tickedCoinKeys.unshift(cleanKey);
+        state.hiddenCoinKeys = state.hiddenCoinKeys.filter((k) => k !== cleanKey);
       }
       persistClientState();
       renderManageCoinsList();
@@ -3400,6 +3402,7 @@
         networkId,
         networkName: netObj?.name || networkId,
         contractAddress,
+        tokenAddress: contractAddress,
         symbol: symUp,
         name: name || symUp,
         decimals,
@@ -3537,62 +3540,48 @@
     }
 
     function openMyWalletsModal() {
-  openModal(`
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-      <h3 style="margin: 0;">My Wallets</h3>
-      <button class="icon-btn" onclick="closeModal()">✕</button>
-    </div>
-    <div id="my-wallets-list">
-      ${state.wallets
-        .map((w) => {
-          const active = w.walletId === state.activeWalletId;
-          return `
-          <div class="coin-row" style="margin-bottom: 8px;" onclick="setActiveWallet('${escapeHtml(w.walletId)}'); closeModal();">
-            <div class="coin-left">
-              <div class="coin-avatar">📱</div>
-              <div>
-                <div class="coin-name">${escapeHtml(w.customerName || w.walletId)}</div>
-                <div class="coin-meta">${escapeHtml(w.walletId)} · ${escapeHtml(formatFiatFromUsd(w.totalUsdValue || 0))}</div>
+      openModal(`
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+          <h3 style="margin: 0;">My Wallets</h3>
+          <button class="icon-btn" onclick="closeModal()">✕</button>
+        </div>
+        <div id="my-wallets-list">
+          ${state.wallets
+            .map((w) => {
+              const active = w.walletId === state.activeWalletId;
+              return `
+              <div class="coin-row" style="margin-bottom: 8px;" onclick="setActiveWallet('${escapeHtml(w.walletId)}'); closeModal();">
+                <div class="coin-left">
+                  <div class="coin-avatar">📱</div>
+                  <div>
+                    <div class="coin-name">${escapeHtml(w.customerName || w.walletId)}</div>
+                    <div class="coin-meta">${escapeHtml(w.walletId)} · ${escapeHtml(formatFiatFromUsd(w.totalUsdValue || 0))}</div>
+                  </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  ${active ? '<span style="color: var(--green); font-weight: 800;">✓</span>' : ""}
+                  <button type="button" class="filter-pill-btn" onclick="event.preventDefault(); event.stopPropagation(); openWalletDetailsForId('${escapeHtml(w.walletId)}');">Details</button>
+                </div>
               </div>
-            </div>
-            <div style="display: flex; align-items: center; gap: 8px;">
-              ${active ? '<span style="color: var(--green); font-weight: 800;">✓</span>' : ""}
-              <button type="button" class="filter-pill-btn" onclick="event.preventDefault(); event.stopPropagation(); openWalletDetailsForId('${escapeHtml(w.walletId)}');">Details</button>
-            </div>
-          </div>
-        `;
-        })
-        .join("")}
-    </div>
-    <button type="button" class="primary-btn" style="margin-top: 8px;" onclick="event.preventDefault(); event.stopPropagation(); closeModal(); setTimeout(() => { if (typeof openCreateFlow === 'function') openCreateFlow(); }, 30);">+ Add Wallet</button>
-  `);
-}
+            `;
+            })
+            .join("")}
+        </div>
+        <button type="button" class="primary-btn" style="margin-top: 8px;" onclick="event.preventDefault(); event.stopPropagation(); closeModal(); setTimeout(() => { if (typeof openCreateFlow === 'function') openCreateFlow(); }, 30);">+ Add Wallet</button>
+      `);
+    }
 
-function openWalletDetailsForId(walletId) {
-  if (walletId) {
-    state.activeWalletId = walletId;
-    persistClientState();
-    if (typeof syncWalletHeaders === "function") syncWalletHeaders();
-  }
-  closeModal();
-  setTimeout(() => {
-    openWalletDetailsScreen();
-  }, 30);
-}
-
-function openWalletDetailsScreen() {
-  const w = getActiveWallet();
-  if (!w) return;
-  document.getElementById("detail-wallet-name").textContent = w.customerName || w.walletId;
-  document.getElementById("detail-wallet-id").textContent = w.walletId;
-  document.getElementById("detail-created-at").textContent = w.createdAt ? new Date(w.createdAt).toLocaleString() : "-";
-  document.getElementById("detail-evm-addr").textContent = w.evmMasterAddress || "-";
-  showScreen("screen-wallet-details");
-  document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
-  const sec = document.getElementById("screen-wallet-details");
-  if (sec) sec.classList.add("active");
-}
-
+    function openWalletDetailsForId(walletId) {
+      if (walletId) {
+        state.activeWalletId = walletId;
+        persistClientState();
+        if (typeof syncWalletHeaders === "function") syncWalletHeaders();
+      }
+      closeModal();
+      setTimeout(() => {
+        openWalletDetailsScreen();
+      }, 30);
+    }
 
     function openWalletDetailsScreen() {
       const w = getActiveWallet();
@@ -3602,6 +3591,9 @@ function openWalletDetailsScreen() {
       document.getElementById("detail-created-at").textContent = w.createdAt ? new Date(w.createdAt).toLocaleString() : "-";
       document.getElementById("detail-evm-addr").textContent = w.evmMasterAddress || "-";
       showScreen("screen-wallet-details");
+      document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
+      const sec = document.getElementById("screen-wallet-details");
+      if (sec) sec.classList.add("active");
     }
 
     function viewBackupSeedWithPin() {
@@ -3669,7 +3661,7 @@ function openWalletDetailsScreen() {
       showToast("Wallet removed");
     }
 
-        function hasPositiveBalance(asset) {
+    function hasPositiveBalance(asset) {
       if (!asset) return false;
       const bal = Number(asset.balance || 0);
       const rate = Number(asset.usdRate || 0);
@@ -3793,7 +3785,7 @@ function openWalletDetailsScreen() {
         action: "send",
         symbol: asset.symbol,
         networkId: asset.networkId,
-        tokenAddress: asset.tokenAddress || "",
+        tokenAddress: asset.tokenAddress || asset.contractAddress || "",
         to: toAddress,
         amount: String(amount),
         commission: String(commission),
@@ -3848,7 +3840,6 @@ function openWalletDetailsScreen() {
         return;
       }
 
-      const commissionRate = 0;
       const commission = 0;
 
       require6DigitPinForTransaction(async () => {
@@ -3880,8 +3871,7 @@ function openWalletDetailsScreen() {
       });
     }
 
-
-        function openReceiveScreen() {
+    function openReceiveScreen() {
       renderReceiveList();
       showScreen("screen-receive-select");
     }
@@ -4054,7 +4044,7 @@ function openWalletDetailsScreen() {
           networkName: a.networkName || netId,
           name: a.name || sym,
           balance: Number(a.balance || 0),
-          usdRate: Number(a.usdRate || state.coinUsdPrice?.[sym] || 0),
+          usdRate: Number(a.usdRate || a.priceUsd || state.coinUsdPrice?.[sym] || 0),
           logo: a.logo || ""
         });
       }
@@ -4086,8 +4076,13 @@ function openWalletDetailsScreen() {
       if (!catalog) {
         catalog = document.createElement("div");
         catalog.id = hostId;
-        catalog.style.cssText = "margin-top:8px;max-height:190px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;";
-        toSel.parentElement?.appendChild(catalog);
+        catalog.style.cssText = "margin-top:10px;max-height:210px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;width:100%;max-width:100%;box-sizing:border-box;";
+        const cardParent = toSel.closest(".card") || toSel.parentElement;
+        if (cardParent && cardParent.parentElement) {
+          cardParent.insertAdjacentElement("afterend", catalog);
+        } else {
+          toSel.parentElement?.appendChild(catalog);
+        }
       }
 
       const allTo = getAllSwapTargetAssets();
@@ -4097,19 +4092,19 @@ function openWalletDetailsScreen() {
         const rateNum = Number(a.usdRate || 0);
         const balNum = Number(a.balance || 0);
         const avatarHtml = a.logo
-          ? `<img src="${escapeHtml(a.logo)}" alt="${escapeHtml(a.symbol)}" style="width:28px;height:28px;border-radius:50%;object-fit:cover;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" /><span style="display:none;width:28px;height:28px;border-radius:50%;align-items:center;justify-content:center;background:rgba(255,255,255,0.08);font-size:11px;font-weight:700;">${escapeHtml(a.symbol.slice(0, 3))}</span>`
-          : `<span style="display:flex;width:28px;height:28px;border-radius:50%;align-items:center;justify-content:center;background:rgba(255,255,255,0.08);font-size:11px;font-weight:700;">${escapeHtml(a.symbol.slice(0, 3))}</span>`;
+          ? `<img src="${escapeHtml(a.logo)}" alt="${escapeHtml(a.symbol)}" style="width:28px;height:28px;min-width:28px;border-radius:50%;object-fit:cover;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" /><span style="display:none;width:28px;height:28px;min-width:28px;border-radius:50%;align-items:center;justify-content:center;background:rgba(255,255,255,0.08);font-size:11px;font-weight:700;">${escapeHtml(a.symbol.slice(0, 3))}</span>`
+          : `<span style="display:flex;width:28px;height:28px;min-width:28px;border-radius:50%;align-items:center;justify-content:center;background:rgba(255,255,255,0.08);font-size:11px;font-weight:700;">${escapeHtml(a.symbol.slice(0, 3))}</span>`;
 
         return `
-          <div class="coin-row" onclick="selectSwapToAsset('${escapeHtml(val)}')" style="padding:8px 10px;border-radius:10px;cursor:pointer;border:1px solid ${active ? "var(--accent)" : "var(--border)"};background:${active ? "rgba(255,255,255,0.06)" : "transparent"};">
-            <div class="coin-left" style="gap:8px;align-items:center;">
+          <div class="coin-row" onclick="selectSwapToAsset('${escapeHtml(val)}')" style="padding:8px 10px;border-radius:10px;cursor:pointer;border:1px solid ${active ? "var(--accent)" : "var(--border)"};background:${active ? "rgba(255,255,255,0.06)" : "var(--card, transparent)"};width:100%;max-width:100%;box-sizing:border-box;">
+            <div class="coin-left" style="gap:8px;align-items:center;min-width:0;">
               ${avatarHtml}
-              <div>
-                <div class="coin-name" style="font-size:13px;">${escapeHtml(a.symbol)} · ${escapeHtml(a.name)}</div>
-                <div class="coin-meta" style="font-size:11px;">${escapeHtml(a.networkName)} · ${rateNum > 0 ? escapeHtml(formatFiatFromUsd(rateNum)) : "Rate: -"}</div>
+              <div style="min-width:0;">
+                <div class="coin-name" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.symbol)} · ${escapeHtml(a.name)}</div>
+                <div class="coin-meta" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.networkName)} · ${rateNum > 0 ? escapeHtml(formatFiatFromUsd(rateNum)) : "Rate: -"}</div>
               </div>
             </div>
-            <div class="coin-right">
+            <div class="coin-right" style="flex-shrink:0;">
               <div class="coin-bal" style="font-size:12px;">${balNum}</div>
               <div class="coin-fiat" style="font-size:11px;">${rateNum > 0 ? escapeHtml(formatFiatFromUsd(balNum * rateNum)) : "₹0"}</div>
             </div>
@@ -4251,6 +4246,8 @@ function openWalletDetailsScreen() {
         showToast(`Swap ${pFrom.symbol} → ${pTo.symbol} confirmed`);
       });
     }
+
+    
 
     function initTradeScreen() {
       changeTradePair(state.activeTradePair || "BTC/USDT");
