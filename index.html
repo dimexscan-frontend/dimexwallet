@@ -8378,6 +8378,12 @@
       addTok.style.display = "none";
     }
 
+    const addNet = document.getElementById("screen-add-network");
+    if (addNet) {
+      addNet.classList.remove("active");
+      addNet.style.display = "none";
+    }
+
     const manageSec = document.getElementById("screen-manage-coins");
     if (manageSec) {
       manageSec.classList.add("active");
@@ -8387,18 +8393,19 @@
     if (typeof window.renderManageCoinsList === "function") {
       try { window.renderManageCoinsList(); } catch (_) {}
     }
+    if (typeof window.renderWalletHome === "function") {
+      try { window.renderWalletHome(); } catch (_) {}
+    }
   }
 
-  // Override backFromAddNetwork if present so it always goes to screen-manage-coins (never screen-add-token)
-  window.backFromAddNetwork = function() {
+  window.backFromAddNetwork = function () {
     forceManageCoinsScreen();
   };
 
-  // Block any showScreen('screen-add-token') right after leaving screen-add-network
   let blockTokenUntil = 0;
   if (typeof window.showScreen === "function" && !window.showScreen.__dimexNetGuard) {
     const origShow = window.showScreen;
-    const guardedShow = function(targetId, ...args) {
+    const guardedShow = function (targetId, ...args) {
       if (targetId === "screen-add-token" && Date.now() < blockTokenUntil) {
         forceManageCoinsScreen();
         return;
@@ -8438,6 +8445,7 @@
   }, true);
 })();
 </script>
+
 <script id="dimex-net-back-and-6pin-lock-fix">
 (() => {
   let bypassGuard = false;
@@ -8551,9 +8559,6 @@
 })();
 </script>
 
-
-
-
 <script id="dimex-registry-custom-and-sync">
 (() => {
   const CUSTOM_STORE_KEY = "dimex_custom_entries_v1";
@@ -8569,7 +8574,6 @@
       return fallback;
     }
   }
-
 
   function saveJson(key, val) {
     try {
@@ -8589,6 +8593,7 @@
   function recordCustomForCreatorDashboard(entryType, itemObj) {
     const wKey = currentWalletKey();
     const allCustom = loadJson(CUSTOM_STORE_KEY, []);
+    const tokenAddr = itemObj.tokenAddress || itemObj.token_address || itemObj.contractAddress || "";
     const record = {
       id: itemObj.id || `${entryType}_${Date.now()}`,
       entryType,
@@ -8598,7 +8603,8 @@
       networkId: itemObj.networkId || itemObj.network_id || "",
       chainId: itemObj.chainId ?? itemObj.chain_id ?? null,
       rpcUrl: itemObj.rpcUrl || itemObj.rpc_url || "",
-      tokenAddress: itemObj.tokenAddress || itemObj.token_address || "",
+      tokenAddress: tokenAddr,
+      contractAddress: tokenAddr,
       decimals: Number(itemObj.decimals ?? 18),
       autoEnableDashboard: true,
       createdAt: new Date().toISOString()
@@ -8608,16 +8614,30 @@
 
     const ticksByWallet = loadJson(DASH_TICK_BY_WALLET_KEY, {});
     if (!Array.isArray(ticksByWallet[wKey])) ticksByWallet[wKey] = [];
-    const coinKey = record.networkId ? `${record.networkId}:${record.symbol}` : `${record.id}:${record.symbol}`;
+    const coinKey = record.networkId
+      ? (tokenAddr ? `${record.networkId}:${record.symbol}:${tokenAddr}` : `${record.networkId}:${record.symbol}`)
+      : `${record.id}:${record.symbol}`;
     if (!ticksByWallet[wKey].includes(coinKey)) {
       ticksByWallet[wKey].unshift(coinKey);
     }
     saveJson(DASH_TICK_BY_WALLET_KEY, ticksByWallet);
 
     try {
-      if (typeof state === "object" && state && Array.isArray(state.tickedCoinKeys)) {
-        if (!state.tickedCoinKeys.includes(coinKey)) {
+      if (typeof state === "object" && state) {
+        if (Array.isArray(state.tickedCoinKeys) && !state.tickedCoinKeys.includes(coinKey)) {
           state.tickedCoinKeys.unshift(coinKey);
+        }
+        if (entryType === "token" && Array.isArray(state.customTokens)) {
+          const hitTok = state.customTokens.find(
+            (t) =>
+              String(t.symbol || "").toUpperCase() === record.symbol &&
+              String(t.networkId || "") === String(record.networkId || "")
+          );
+          if (hitTok) {
+            hitTok.tokenAddress = tokenAddr || hitTok.tokenAddress || "";
+            hitTok.contractAddress = tokenAddr || hitTok.contractAddress || "";
+            hitTok.decimals = record.decimals;
+          }
         }
         if (typeof persistClientState === "function") persistClientState();
       }
@@ -8627,6 +8647,12 @@
   function applyRegistrySnapshot(data) {
     if (!data || typeof data !== "object") return;
     window.DIMEX_REGISTRY_DATA = data;
+
+    if (typeof state === "object" && state) {
+      if (!state.coinUsdPrice || typeof state.coinUsdPrice !== "object") state.coinUsdPrice = {};
+      if (!state.stockBalances || typeof state.stockBalances !== "object") state.stockBalances = {};
+    }
+
     if (Array.isArray(data.networks) && data.networks.length) {
       const byId = {};
       data.networks.forEach((n) => {
@@ -8637,6 +8663,10 @@
         state.networks = state.networks.map((net) => {
           const hit = byId[String(net.id || "").toLowerCase()];
           if (!hit) return net;
+          const sym = String(net.symbol || hit.symbol || "").toUpperCase();
+          if (typeof hit.price_usd === "number" && sym) {
+            state.coinUsdPrice[sym] = hit.price_usd;
+          }
           return {
             ...net,
             rpcUrl: hit.rpc_url || net.rpcUrl,
@@ -8650,8 +8680,30 @@
         });
       }
     }
-    if (Array.isArray(data.tokens)) window.DIMEX_TOKEN_REGISTRY = data.tokens;
-    if (Array.isArray(data.stocks)) window.DIMEX_STOCK_REGISTRY = data.stocks;
+
+    if (Array.isArray(data.tokens)) {
+      window.DIMEX_TOKEN_REGISTRY = data.tokens;
+      if (typeof state === "object" && state) {
+        data.tokens.forEach((tk) => {
+          const sym = String(tk?.symbol || "").toUpperCase();
+          if (sym && typeof tk.price_usd === "number") {
+            state.coinUsdPrice[sym] = tk.price_usd;
+          }
+        });
+      }
+    }
+
+    if (Array.isArray(data.stocks)) {
+      window.DIMEX_STOCK_REGISTRY = data.stocks;
+      if (typeof state === "object" && state) {
+        data.stocks.forEach((st) => {
+          const sym = String(st?.symbol || st?.sym || "").toUpperCase();
+          if (!sym) return;
+          if (typeof st.price_usd === "number") state.coinUsdPrice[sym] = st.price_usd;
+          if (typeof st.balance === "number") state.stockBalances[sym] = st.balance;
+        });
+      }
+    }
 
     try {
       if (typeof renderMarketRows === "function") renderMarketRows();
@@ -8682,7 +8734,14 @@
           const addr = (document.getElementById("custom-token-contract")?.value || "").trim();
           const dec = Number(document.getElementById("custom-token-decimals")?.value || 18);
           if (sym) {
-            recordCustomForCreatorDashboard("token", { name, symbol: sym, networkId: netId, tokenAddress: addr, decimals: dec });
+            recordCustomForCreatorDashboard("token", {
+              name,
+              symbol: sym,
+              networkId: netId,
+              tokenAddress: addr,
+              contractAddress: addr,
+              decimals: dec
+            });
           }
         } catch (_) {}
         return res;
@@ -8724,9 +8783,6 @@
   }, { once: true });
 })();
 </script>
-
-
-
 
 
 
