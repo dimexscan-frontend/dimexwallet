@@ -7559,106 +7559,11 @@ function openWalletDetailsScreen() {
   }, true);
 })();
 </script>
-<script id="dimex-final-add-net-back-to-manage">
-(() => {
-  function openManageCoinsOnly() {
-    const backdrop = document.getElementById("modal-backdrop");
-    const sheet = document.getElementById("modal-sheet");
-    if (sheet) sheet.innerHTML = "";
-    if (backdrop) {
-      backdrop.classList.remove("open");
-      backdrop.style.display = "none";
-      backdrop.style.pointerEvents = "none";
-    }
-    document.querySelectorAll("[data-dimex-plus-menu='1']").forEach((m) => m.remove());
-
-    document.querySelectorAll("section.screen").forEach((s) => {
-      s.classList.remove("active");
-      s.style.display = "none";
-    });
-
-    const tok = document.getElementById("screen-add-token");
-    if (tok) {
-      tok.classList.remove("active");
-      tok.style.display = "none";
-    }
-
-    const net = document.getElementById("screen-add-network");
-    if (net) {
-      net.classList.remove("active");
-      net.style.display = "none";
-    }
-
-    const mc = document.getElementById("screen-manage-coins");
-    if (mc) {
-      mc.classList.add("active");
-      mc.style.display = "block";
-    }
-
-    if (typeof window.renderManageCoinsList === "function") {
-      try { window.renderManageCoinsList(); } catch (_) {}
-    }
-  }
-
-  function onAddNetworkNow() {
-    const net = document.getElementById("screen-add-network");
-    if (!net) return false;
-    if (net.classList.contains("active")) return true;
-    const st = window.getComputedStyle ? window.getComputedStyle(net) : null;
-    return !!(st && st.display !== "none" && st.visibility !== "hidden");
-  }
-
-  let lockOutAddTokenUntil = 0;
-
-  window.backFromAddNetwork = function() {
-    lockOutAddTokenUntil = Date.now() + 1200;
-    openManageCoinsOnly();
-  };
-
-  if (typeof window.showScreen === "function" && !window.showScreen.__dimexFinalNetGuard) {
-    const prevShow = window.showScreen;
-    const nextShow = function(screenId, ...rest) {
-      if (screenId === "screen-add-token" && (onAddNetworkNow() || Date.now() < lockOutAddTokenUntil)) {
-        openManageCoinsOnly();
-        return;
-      }
-      return prevShow.apply(this, [screenId, ...rest]);
-    };
-    nextShow.__dimexFinalNetGuard = true;
-    window.showScreen = nextShow;
-  }
-
-  document.addEventListener("click", (e) => {
-    if (!onAddNetworkNow()) return;
-    const net = document.getElementById("screen-add-network");
-    const t = e.target && e.target.closest ? e.target : null;
-    if (!t) return;
-    const btn = t.closest("button");
-    if (!btn || !net || !net.contains(btn)) return;
-
-    const label = String(btn.textContent || "").trim();
-    const oc = String(btn.getAttribute("onclick") || "");
-    if (label === "←" || btn.hasAttribute("data-d-back") || /backFromAddNetwork/i.test(oc)) {
-      lockOutAddTokenUntil = Date.now() + 1200;
-      e.preventDefault();
-      e.stopPropagation();
-      e.stopImmediatePropagation();
-      openManageCoinsOnly();
-    }
-  }, true);
-
-  window.addEventListener("popstate", (e) => {
-    if (!onAddNetworkNow()) return;
-    lockOutAddTokenUntil = Date.now() + 1200;
-    e.preventDefault();
-    e.stopPropagation();
-    e.stopImmediatePropagation();
-    openManageCoinsOnly();
-  }, true);
-})();
-</script>
 <script id="dimex-net-back-and-6pin-lock-fix">
 (() => {
+  let bypassGuard = false;
+  let blockAddTokenUntil = 0;
+
   function clearAllModals() {
     const backdrop = document.getElementById("modal-backdrop");
     const sheet = document.getElementById("modal-sheet");
@@ -7692,8 +7597,9 @@ function openWalletDetailsScreen() {
       mc.classList.add("active");
       mc.style.display = "block";
     }
-    if (typeof window.renderManageCoinsList === "function") {
-      try { window.renderManageCoinsList(); } catch (_) {}
+    const renderFn = window.renderManageCoinsList || window.renderManage;
+    if (typeof renderFn === "function") {
+      try { renderFn(); } catch (_) {}
     }
   }
 
@@ -7705,23 +7611,34 @@ function openWalletDetailsScreen() {
     return !!(st && st.display !== "none" && st.visibility !== "hidden");
   }
 
-  let blockAddTokenUntil = 0;
-
-  window.backFromAddNetwork = function() {
+  window.backFromAddNetwork = function () {
     blockAddTokenUntil = Date.now() + 1500;
-    showManageCoinsDirect();
+    bypassGuard = true;
+    try {
+      showManageCoinsDirect();
+    } finally {
+      setTimeout(() => { bypassGuard = false; }, 50);
+    }
   };
 
-  if (typeof window.showScreen === "function" && !window.showScreen.__dimexNetGuardV3) {
+  if (typeof window.showScreen === "function" && !window.showScreen.__dimexNetGuardV4) {
     const orig = window.showScreen;
-    const wrapped = function(screenId, ...args) {
+    const wrapped = function (screenId, ...args) {
+      if (bypassGuard) {
+        return orig.apply(this, [screenId, ...args]);
+      }
       if (screenId === "screen-add-token" && (isAddNetworkOpen() || Date.now() < blockAddTokenUntil)) {
         showManageCoinsDirect();
         return;
       }
+      document.querySelectorAll("section.screen").forEach((s) => {
+        if (s.id !== screenId) s.style.display = "none";
+      });
+      const target = document.getElementById(screenId);
+      if (target) target.style.display = "";
       return orig.apply(this, [screenId, ...args]);
     };
-    wrapped.__dimexNetGuardV3 = true;
+    wrapped.__dimexNetGuardV4 = true;
     window.showScreen = wrapped;
   }
 
@@ -7744,7 +7661,7 @@ function openWalletDetailsScreen() {
     }
   }, true);
 
-    window.addEventListener("popstate", (e) => {
+  window.addEventListener("popstate", (e) => {
     if (!isAddNetworkOpen()) return;
     blockAddTokenUntil = Date.now() + 1500;
     e.preventDefault();
@@ -7754,7 +7671,6 @@ function openWalletDetailsScreen() {
   }, true);
 })();
 </script>
-
 
 
 
