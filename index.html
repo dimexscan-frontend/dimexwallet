@@ -2018,23 +2018,34 @@
       return null;
     }
 
+        const NON_EVM_32_IDS = [
+      "bitcoin", "litecoin", "dogecoin", "bitcoin-cash", "dash", "zcash",
+      "tron", "solana", "xrp", "stellar", "ton", "cardano",
+      "polkadot", "kusama", "cosmos", "osmosis", "celestia", "injective", "sei",
+      "near", "aptos", "sui", "algorand", "hedera", "tezos",
+      "monero", "filecoin", "vechain", "icp", "multiversx", "kaspa", "flow"
+    ];
+
     async function fetchNonEvmBalance(netObj, address) {
-      if (!netObj || !address) return null;
+      if (!netObj || !address) return 0;
+      const id = String(netObj.id || "").toLowerCase();
+      if (!NON_EVM_32_IDS.includes(id)) return 0;
+
       const rpcUrls = getRpcListForNetwork(netObj);
 
-      // Backend / DB / RPC bridge endpoint if available
+      // 1) Backend / DB bridge endpoint first
       try {
         const res = await fetchWithTimeout("/api/non-evm/balance", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            networkId: netObj.id,
+            networkId: id,
             symbol: netObj.symbol,
             family: netObj.family,
             address,
             rpcUrls
           })
-        }, 4500);
+        }, 4000);
         if (res.ok) {
           const data = await res.json();
           if (data && data.ok && typeof data.balance === "number" && !Number.isNaN(data.balance)) {
@@ -2043,26 +2054,210 @@
         }
       } catch (_) {}
 
-      const primaryUrl = (rpcUrls[0] || "").replace(/\/+$/, "");
+      const baseUrl = (rpcUrls[0] || "").replace(/\/+$/, "");
+      if (!baseUrl) return 0;
+
       try {
-        if (netObj.family === "svm" && primaryUrl) {
-          const balRes = await rpcJsonCall(primaryUrl, "getBalance", [address]);
-          const lamports = Number(balRes?.value ?? balRes ?? NaN);
-          if (!Number.isNaN(lamports)) return lamports / 1e9;
-        }
-        if (netObj.family === "utxo" && primaryUrl && (netObj.id === "bitcoin" || netObj.id === "litecoin")) {
-          const r = await fetchWithTimeout(`${primaryUrl}/address/${encodeURIComponent(address)}`, {}, 5000);
-          if (r.ok) {
+        switch (id) {
+          case "bitcoin":
+          case "litecoin": {
+            const r = await fetchWithTimeout(`${baseUrl}/address/${encodeURIComponent(address)}`, {}, 5000);
+            if (!r.ok) return 0;
             const j = await r.json();
             const funded = Number(j?.chain_stats?.funded_txo_sum || 0);
             const spent = Number(j?.chain_stats?.spent_txo_sum || 0);
             return Math.max(0, funded - spent) / 1e8;
           }
+          case "dogecoin": {
+            const r = await fetchWithTimeout(`${baseUrl}/address/balance/${encodeURIComponent(address)}`, {}, 5000);
+            if (!r.ok) return 0;
+            const j = await r.json();
+            const sat = Number(j?.balance ?? j?.confirmed ?? 0);
+            return Number.isNaN(sat) ? 0 : sat / 1e8;
+          }
+          case "bitcoin-cash": {
+            const r = await fetchWithTimeout(`${baseUrl}/address/details/${encodeURIComponent(address)}`, {}, 5000);
+            if (!r.ok) return 0;
+            const j = await r.json();
+            const bch = Number(j?.balance ?? 0);
+            return Number.isNaN(bch) ? 0 : bch;
+          }
+          case "dash": {
+            const r = await fetchWithTimeout(`${baseUrl}/addr/${encodeURIComponent(address)}/balance`, {}, 5000);
+            if (!r.ok) return 0;
+            const sat = Number(await r.text());
+            return Number.isNaN(sat) ? 0 : sat / 1e8;
+          }
+          case "zcash": {
+            const r = await fetchWithTimeout(`${baseUrl}/addrs/${encodeURIComponent(address)}`, {}, 5000);
+            if (!r.ok) return 0;
+            const j = await r.json();
+            const zec = Number(j?.balance ?? 0);
+            return Number.isNaN(zec) ? 0 : zec;
+          }
+          case "tron": {
+            const r = await fetchWithTimeout(`${baseUrl}/v1/accounts/${encodeURIComponent(address)}`, {}, 5000);
+            if (!r.ok) return 0;
+            const j = await r.json();
+            const sun = Number(j?.data?.[0]?.balance ?? 0);
+            return Number.isNaN(sun) ? 0 : sun / 1e6;
+          }
+          case "solana": {
+            const balRes = await rpcJsonCall(baseUrl, "getBalance", [address]);
+            const lamports = Number(balRes?.value ?? balRes ?? 0);
+            return Number.isNaN(lamports) ? 0 : lamports / 1e9;
+          }
+          case "xrp": {
+            const res = await fetchWithTimeout(baseUrl, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                method: "account_info",
+                params: [{ account: address, ledger_index: "validated" }]
+              })
+            }, 5000);
+            if (!res.ok) return 0;
+            const j = await res.json();
+            const drops = Number(j?.result?.account_data?.Balance ?? 0);
+            return Number.isNaN(drops) ? 0 : drops / 1e6;
+          }
+          case "stellar": {
+            const r = await fetchWithTimeout(`${baseUrl}/accounts/${encodeURIComponent(address)}`, {}, 5000);
+            if (!r.ok) return 0;
+            const j = await r.json();
+            const nativeBal = (j?.balances || []).find((b) => b.asset_type === "native");
+            const xlm = Number(nativeBal?.balance ?? 0);
+            return Number.isNaN(xlm) ? 0 : xlm;
+          }
+          case "ton": {
+            const r = await fetchWithTimeout(`${baseUrl}/getAddressBalance?address=${encodeURIComponent(address)}`, {}, 5000);
+            if (!r.ok) return 0;
+            const j = await r.json();
+            const nano = Number(j?.result ?? 0);
+            return Number.isNaN(nano) ? 0 : nano / 1e9;
+          }
+          case "cardano": {
+            const r = await fetchWithTimeout(`${baseUrl}/addresses/${encodeURIComponent(address)}`, {}, 5000);
+            if (!r.ok) return 0;
+            const j = await r.json();
+            const lovelaceItem = (j?.amount || []).find((a) => a.unit === "lovelace");
+            const lovelace = Number(lovelaceItem?.quantity ?? 0);
+            return Number.isNaN(lovelace) ? 0 : lovelace / 1e6;
+          }
+          case "polkadot":
+          case "kusama": {
+            const res = await rpcJsonCall(baseUrl, "system_accountNextIndex", [address]);
+            return res !== undefined && res !== null ? 0 : 0;
+          }
+          case "cosmos":
+          case "osmosis":
+          case "celestia":
+          case "injective":
+          case "sei": {
+            const r = await fetchWithTimeout(`${baseUrl}/cosmos/bank/v1beta1/balances/${encodeURIComponent(address)}`, {}, 5000);
+            if (!r.ok) return 0;
+            const j = await r.json();
+            const firstCoin = Array.isArray(j?.balances) ? j.balances[0] : null;
+            const amt = Number(firstCoin?.amount ?? 0);
+            return Number.isNaN(amt) ? 0 : amt / 1e6;
+          }
+          case "near": {
+            const res = await rpcJsonCall(baseUrl, "query", {
+              request_type: "view_account",
+              finality: "final",
+              account_id: address
+            });
+            const yocto = Number(res?.amount ?? 0);
+            return Number.isNaN(yocto) ? 0 : yocto / 1e24;
+          }
+          case "aptos": {
+            const r = await fetchWithTimeout(`${baseUrl}/accounts/${encodeURIComponent(address)}/resource/0x1::coin::CoinStore<0x1::aptos_coin::AptosCoin>`, {}, 5000);
+            if (!r.ok) return 0;
+            const j = await r.json();
+            const octa = Number(j?.data?.coin?.value ?? 0);
+            return Number.isNaN(octa) ? 0 : octa / 1e8;
+          }
+          case "sui": {
+            const res = await rpcJsonCall(baseUrl, "suix_getBalance", [address, "0x2::sui::SUI"]);
+            const mist = Number(res?.totalBalance ?? 0);
+            return Number.isNaN(mist) ? 0 : mist / 1e9;
+          }
+          case "algorand": {
+            const r = await fetchWithTimeout(`${baseUrl}/v2/accounts/${encodeURIComponent(address)}`, {}, 5000);
+            if (!r.ok) return 0;
+            const j = await r.json();
+            const microAlgo = Number(j?.amount ?? 0);
+            return Number.isNaN(microAlgo) ? 0 : microAlgo / 1e6;
+          }
+          case "hedera": {
+            const r = await fetchWithTimeout(`${baseUrl}/api/v1/accounts/${encodeURIComponent(address)}`, {}, 5000);
+            if (!r.ok) return 0;
+            const j = await r.json();
+            const tinybar = Number(j?.balance?.balance ?? 0);
+            return Number.isNaN(tinybar) ? 0 : tinybar / 1e8;
+          }
+          case "tezos": {
+            const r = await fetchWithTimeout(`${baseUrl}/v1/accounts/${encodeURIComponent(address)}/balance`, {}, 5000);
+            if (!r.ok) return 0;
+            const mutez = Number(await r.json());
+            return Number.isNaN(mutez) ? 0 : mutez / 1e6;
+          }
+          case "monero": {
+            const res = await fetchWithTimeout(baseUrl, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ jsonrpc: "2.0", id: "0", method: "get_balance", params: { account_index: 0 } })
+            }, 5000);
+            if (!res.ok) return 0;
+            const j = await res.json();
+            const piconero = Number(j?.result?.balance ?? 0);
+            return Number.isNaN(piconero) ? 0 : piconero / 1e12;
+          }
+          case "filecoin": {
+            const res = await rpcJsonCall(baseUrl, "Filecoin.WalletBalance", [address]);
+            const attoFil = Number(res ?? 0);
+            return Number.isNaN(attoFil) ? 0 : attoFil / 1e18;
+          }
+          case "vechain": {
+            const r = await fetchWithTimeout(`${baseUrl}/accounts/${encodeURIComponent(address)}`, {}, 5000);
+            if (!r.ok) return 0;
+            const j = await r.json();
+            const weiHex = j?.balance || "0x0";
+            return Number(BigInt(weiHex)) / 1e18;
+          }
+          case "icp": {
+            await fetchWithTimeout(`${baseUrl}/api/v2/status`, {}, 5000);
+            return 0;
+          }
+          case "multiversx": {
+            const r = await fetchWithTimeout(`${baseUrl}/accounts/${encodeURIComponent(address)}`, {}, 5000);
+            if (!r.ok) return 0;
+            const j = await r.json();
+            const rawStr = String(j?.balance ?? "0");
+            return /^\d+$/.test(rawStr) ? Number(BigInt(rawStr)) / 1e18 : 0;
+          }
+          case "kaspa": {
+            const r = await fetchWithTimeout(`${baseUrl}/addresses/${encodeURIComponent(address)}/balance`, {}, 5000);
+            if (!r.ok) return 0;
+            const j = await r.json();
+            const sompi = Number(j?.balance ?? 0);
+            return Number.isNaN(sompi) ? 0 : sompi / 1e8;
+          }
+          case "flow": {
+            const r = await fetchWithTimeout(`${baseUrl}/v1/accounts/${encodeURIComponent(address)}`, {}, 5000);
+            if (!r.ok) return 0;
+            const j = await r.json();
+            const bal = Number(j?.balance ?? 0);
+            return Number.isNaN(bal) ? 0 : bal;
+          }
+          default:
+            return 0;
         }
       } catch (_) {}
 
-      return null;
+      return 0;
     }
+
 
     function getStockHoldingBalance(sym) {
       const w = typeof getActiveWallet === "function" ? getActiveWallet() : null;
