@@ -7415,9 +7415,12 @@ function openWalletDetailsScreen() {
     document.querySelectorAll("[data-dimex-plus-menu='1']").forEach((m) => m.remove());
   }
 
-  function currentActiveScreen() {
-    const el = document.querySelector("section.screen.active");
-    return (el && el.id) ? el.id : "screen-wallet";
+  function isAddNetworkVisible() {
+    const netSec = document.getElementById("screen-add-network");
+    if (!netSec) return false;
+    if (netSec.classList.contains("active")) return true;
+    const st = window.getComputedStyle ? window.getComputedStyle(netSec) : null;
+    return !!(st && st.display !== "none" && st.visibility !== "hidden");
   }
 
   function jumpToManageCoinsDirect() {
@@ -7436,10 +7439,13 @@ function openWalletDetailsScreen() {
     return true;
   }
 
-  // Handle explicit button clicks inside Add Custom Network screen
+  window.backFromAddNetwork = function () {
+    return jumpToManageCoinsDirect();
+  };
+
   document.addEventListener("click", (e) => {
     const netSec = document.getElementById("screen-add-network");
-    if (!netSec || currentActiveScreen() !== "screen-add-network") return;
+    if (!netSec || !isAddNetworkVisible()) return;
 
     const t = e.target && e.target.closest ? e.target : null;
     if (!t) return;
@@ -7456,17 +7462,16 @@ function openWalletDetailsScreen() {
     }
   }, true);
 
-  // Handle mobile hardware/system Back button when currently on Add Custom Network screen
   window.addEventListener("popstate", (e) => {
-    if (currentActiveScreen() === "screen-add-network") {
-      e.preventDefault();
-      e.stopPropagation();
-      e.stopImmediatePropagation();
-      jumpToManageCoinsDirect();
-    }
+    if (!isAddNetworkVisible()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+    jumpToManageCoinsDirect();
   }, true);
 })();
 </script>
+
 <script id="dimex-strict-add-net-to-manage-coins">
 (() => {
   function isAddNetworkActive() {
