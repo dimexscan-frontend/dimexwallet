@@ -9339,212 +9339,218 @@
       `</div>`;
   }
 
-  function renderDashboardTickedOnly() {
-    if (busy) return;
-    busy = true;
-    try {
-      const coinListEl = document.getElementById("wallet-coin-list");
-      const stockListEl = document.getElementById("wallet-stocks-list");
-      const catalog = buildCatalog();
-      const ticks = getTicks(catalog);
-      const ticked = catalog.filter((x) => ticks.has(x.key));
-
-      if (coinListEl) {
-        const cryptos = ticked.filter((x) => x.category !== "stocks");
-        if (!cryptos.length) {
-          coinListEl.innerHTML = `<div class="card" style="text-align:center;color:var(--text-sub);font-size:13px;">No ticked coins in Manage Coins.</div>`;
-        } else {
-          coinListEl.innerHTML = cryptos.map((a) => {
-            const bal = Number(a.balance || 0);
-            const fiatVal = bal * Number(a.usdRate || 0);
-            return `
-            <div class="coin-row" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:12px;background:#12151b;border:1px solid #1e232d;margin-bottom:8px;">
-              <div class="coin-left" style="display:flex;align-items:center;gap:10px;min-width:0;">
-                ${logoHtml(a.logo, a.symbol, 36)}
-                <div style="min-width:0;">
-                  <div class="coin-name" style="font-weight:700;font-size:14px;color:#f8fafc;">${a.symbol} <span style="font-size:11px;color:#94a3b8;font-weight:500;">(${a.networkName})</span></div>
-                  <div class="coin-meta" style="font-size:12px;color:#eab308;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                    <span>${fmtRate(a.usdRate)}</span>
-                    ${fmtChange(a.change24h)}
-                  </div>
-                </div>
-              </div>
-              <div class="coin-right" style="text-align:right;">
-                <div class="coin-bal" style="font-weight:700;font-size:14px;color:#f8fafc;">${bal}</div>
-                <div class="coin-fiat" style="font-size:12px;color:#94a3b8;">${fmtRate(fiatVal)}</div>
-              </div>
-            </div>
-          `;
-          }).join("");
-        }
-      }
-
-      if (stockListEl) {
-        const stocks = ticked.filter((x) => x.category === "stocks");
-        stockListEl.innerHTML = stocks.map((st) => `
-          <div class="coin-row" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:12px;background:#12151b;border:1px solid #1e232d;margin-bottom:8px;">
-            <div class="coin-left" style="display:flex;align-items:center;gap:10px;min-width:0;">
-              ${logoHtml(st.logo, st.symbol, 36)}
-              <div>
-                <div class="coin-name" style="font-weight:700;font-size:14px;color:#f8fafc;">${st.symbol} <span style="font-size:11px;color:#f2b92e;">STOCK</span></div>
-                <div class="coin-meta" style="font-size:12px;color:#eab308;font-weight:600;display:flex;align-items:center;gap:6px;">
-                  <span>${fmtRate(st.usdRate)}</span>
-                  ${fmtChange(st.change24h)}
-                </div>
-              </div>
-            </div>
-          </div>
-        `).join("");
-      }
-    } finally {
-      busy = false;
-    }
-  }
-
-  function renderManage() {
-    const listEl = document.getElementById("manage-coins-list");
-    if (!listEl) return;
-
+function renderDashboardTickedOnly() {
+  if (busy) return;
+  busy = true;
+  try {
+    const coinListEl = document.getElementById("wallet-coin-list");
+    const stockListEl = document.getElementById("wallet-stocks-list");
     const catalog = buildCatalog();
     const ticks = getTicks(catalog);
-    const q = (document.getElementById("manage-coin-search")?.value || "").trim().toLowerCase();
+    const ticked = catalog.filter((x) => ticks.has(x.key));
 
-    let bar = document.getElementById("dimex-manage-clean-bar");
-    if (!bar) {
-      bar = document.createElement("div");
-      bar.id = "dimex-manage-clean-bar";
-      bar.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 10px;";
-      listEl.parentNode.insertBefore(bar, listEl);
-    }
-
-    const tabs = [
-      { id: "all", label: `All (${catalog.length})` },
-      { id: "crypto", label: "Crypto" },
-      { id: "stocks", label: "Stocks" },
-      { id: "networks", label: "Networks" },
-    ];
-
-    bar.innerHTML = tabs.map((t) => {
-      const on = tab === t.id;
-      return `<button type="button" data-tab11="${t.id}" style="padding:7px 14px;border-radius:999px;border:1px solid ${on ? "#f2b92e" : "#272b33"};background:${on ? "#f2b92e" : "#15181e"};color:${on ? "#0b0d10" : "#e5e7eb"};font-size:12px;font-weight:700;cursor:pointer;">${t.label}</button>`;
-    }).join("");
-
-    bar.querySelectorAll("[data-tab11]").forEach((btn) => {
-      btn.onclick = () => {
-        tab = btn.getAttribute("data-tab11") || "all";
-        localStorage.setItem(TAB_KEY, tab);
-        renderManage();
-      };
-    });
-
-    let netSub = document.getElementById("dimex-manage-net-row");
-    if (!netSub) {
-      netSub = document.createElement("div");
-      netSub.id = "dimex-manage-net-row";
-      netSub.style.cssText = "margin-bottom:8px;";
-      bar.insertAdjacentElement("afterend", netSub);
-    }
-
-    let items = catalog;
-    if (tab === "crypto") {
-      items = catalog.filter((x) => x.category === "crypto");
-      netSub.innerHTML = "";
-    } else if (tab === "stocks") {
-      items = catalog.filter((x) => x.category === "stocks");
-      netSub.innerHTML = "";
-    } else if (tab === "networks") {
-      const nets = Array.isArray(snap.networks) ? snap.networks : [];
-      if (!selNet && nets.length) selNet = nets[0].id;
-      netSub.innerHTML = `<div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;">${
-        nets.map((n) => {
-          const active = String(n.id) === String(selNet);
-          return `<button type="button" data-net11="${n.id}" style="white-space:nowrap;padding:5px 11px;border-radius:12px;border:1px solid ${active ? "#38bdf8" : "#252a34"};background:${active ? "#0f2942" : "#13161b"};color:${active ? "#7dd3fc" : "#cbd5e1"};font-size:11px;font-weight:700;cursor:pointer;">${n.name || n.symbol}</button>`;
-        }).join("")
-      }</div>`;
-      netSub.querySelectorAll("[data-net11]").forEach((b) => {
-        b.onclick = () => {
-          selNet = b.getAttribute("data-net11") || "";
-          localStorage.setItem(NET_KEY, selNet);
-          renderManage();
-        };
-      });
-      const sub = catalog.filter((x) => String(x.networkId) === String(selNet) || String(x.id) === String(selNet));
-      items = sub.length ? sub : catalog.filter((x) => x.assetType === "network");
-    } else {
-      netSub.innerHTML = "";
-    }
-
-    if (q) {
-      items = items.filter((x) =>
-        String(x.name || "").toLowerCase().includes(q) ||
-        String(x.symbol || "").toLowerCase().includes(q) ||
-        String(x.networkName || "").toLowerCase().includes(q)
-      );
-    }
-
-    listEl.innerHTML = items.map((a) => {
-      const checked = ticks.has(a.key);
-      const bal = Number(a.balance || 0);
-      return `
-        <div class="coin-row ${checked ? "ticked-highlight" : ""}" data-tick11="${a.key}" style="display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;padding:10px 12px;border-radius:12px;background:#12151b;border:1px solid #1e232d;margin-bottom:8px;">
-          <div class="coin-left" style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
-            ${logoHtml(a.logo, a.symbol, 38)}
-            <div style="min-width:0;">
-              <div class="coin-name" style="font-weight:700;font-size:14px;color:#f8fafc;">${a.symbol} <span style="font-size:11px;color:#94a3b8;font-weight:500;">${a.name}</span></div>
-              <div class="coin-meta" style="font-size:12px;color:#eab308;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                <span>${fmtRate(a.usdRate)}</span>
-                ${fmtChange(a.change24h)}
-                <span style="color:#94a3b8;font-size:11px;">Vol 24h: ${fmtCompact(a.volume24h)}</span>
-                <span style="color:#94a3b8;font-size:11px;">MCap: ${fmtCompact(a.marketCap)}</span>
+    if (coinListEl) {
+      const cryptos = ticked.filter((x) => x.category !== "stocks");
+      if (!cryptos.length) {
+        coinListEl.innerHTML = `<div class="card" style="text-align:center;color:var(--text-sub);font-size:13px;">No ticked coins in Manage Coins.</div>`;
+      } else {
+        coinListEl.innerHTML = cryptos.map((a) => {
+          const bal = Number(a.balance || 0);
+          const fiatVal = bal * Number(a.usdRate || 0);
+          return `
+          <div class="coin-row" data-symbol="${a.symbol}" data-name="${a.name}" data-network-id="${a.networkId || a.id || ""}" onclick="if(typeof openCoinDetailScreen==='function'){openCoinDetailScreen(this.dataset.symbol);}" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:12px;background:#12151b;border:1px solid #1e232d;margin-bottom:8px;cursor:pointer;">
+            <div class="coin-left" style="display:flex;align-items:center;gap:10px;min-width:0;">
+              ${logoHtml(a.logo, a.symbol, 36)}
+              <div style="min-width:0;">
+                <div class="coin-name" style="font-weight:700;font-size:14px;color:#f8fafc;">${a.symbol} <span style="font-size:11px;color:#94a3b8;font-weight:500;">(${a.networkName || ""})</span></div>
+                <div class="coin-meta" style="font-size:12px;color:#eab308;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span>${fmtRate(a.usdRate)}</span>
+                  ${fmtChange(a.change24h)}
+                </div>
               </div>
             </div>
+            <div class="coin-right" style="text-align:right;">
+              <div class="coin-bal" style="font-weight:700;font-size:14px;color:#f8fafc;">${bal}</div>
+              <div class="coin-fiat" style="font-size:12px;color:#94a3b8;">${fmtRate(fiatVal)}</div>
+            </div>
           </div>
-          <div style="text-align:right;margin-right:4px;">
-            <div style="font-size:12px;font-weight:700;color:${bal > 0 ? "#f2b92e" : "#94a3b8"};">${bal}</div>
-            <div style="font-size:10px;color:#64748b;">${a.networkName || ""}</div>
-          </div>
-          <div>
-            <input type="checkbox" ${checked ? "checked" : ""} style="width:18px;height:18px;accent-color:#f2b92e;cursor:pointer;" />
+        `;
+        }).join("");
+      }
+    }
+
+    if (stockListEl) {
+      const stocks = ticked.filter((x) => x.category === "stocks");
+      stockListEl.innerHTML = stocks.map((st) => `
+        <div class="coin-row" data-symbol="${st.symbol}" data-name="${st.name}" data-network-id="${st.networkId || st.id || ""}" onclick="if(typeof openCoinDetailScreen==='function'){openCoinDetailScreen(this.dataset.symbol);}" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:12px;background:#12151b;border:1px solid #1e232d;margin-bottom:8px;cursor:pointer;">
+          <div class="coin-left" style="display:flex;align-items:center;gap:10px;min-width:0;">
+            ${logoHtml(st.logo, st.symbol, 36)}
+            <div>
+              <div class="coin-name" style="font-weight:700;font-size:14px;color:#f8fafc;">${st.symbol} <span style="font-size:11px;color:#f2b92e;">STOCK</span></div>
+              <div class="coin-meta" style="font-size:12px;color:#eab308;font-weight:600;display:flex;align-items:center;gap:6px;">
+                <span>${fmtRate(st.usdRate)}</span>
+                ${fmtChange(st.change24h)}
+              </div>
+            </div>
           </div>
         </div>
-      `;
-    }).join("");
+      `).join("");
+    }
+  } finally {
+    busy = false;
+  }
+}
 
-    listEl.querySelectorAll("[data-tick11]").forEach((row) => {
-      row.onclick = (e) => {
+function renderManage() {
+  const listEl = document.getElementById("manage-coins-list");
+  if (!listEl) return;
+
+  const catalog = buildCatalog();
+  const ticks = getTicks(catalog);
+  const q = (document.getElementById("manage-coin-search")?.value || "").trim().toLowerCase();
+
+  let bar = document.getElementById("dimex-manage-clean-bar");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "dimex-manage-clean-bar";
+    bar.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 10px;position:relative;z-index:5;";
+    listEl.parentNode.insertBefore(bar, listEl);
+  }
+
+  const tabs = [
+    { id: "all", label: `All (${catalog.length})` },
+    { id: "crypto", label: "Crypto" },
+    { id: "stocks", label: "Stocks" },
+    { id: "networks", label: "Networks" },
+  ];
+
+  bar.innerHTML = tabs.map((t) => {
+    const on = tab === t.id;
+    return `<button type="button" data-tab11="${t.id}" style="padding:7px 14px;border-radius:999px;border:1px solid ${on ? "#f2b92e" : "#272b33"};background:${on ? "#f2b92e" : "#15181e"};color:${on ? "#0b0d10" : "#e5e7eb"};font-size:12px;font-weight:700;cursor:pointer;position:relative;z-index:6;">${t.label}</button>`;
+  }).join("");
+
+  bar.querySelectorAll("[data-tab11]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      tab = btn.getAttribute("data-tab11") || "all";
+      localStorage.setItem(TAB_KEY, tab);
+      renderManage();
+    });
+  });
+
+  let netSub = document.getElementById("dimex-manage-net-row");
+  if (!netSub) {
+    netSub = document.createElement("div");
+    netSub.id = "dimex-manage-net-row";
+    netSub.style.cssText = "margin-bottom:8px;";
+    bar.insertAdjacentElement("afterend", netSub);
+  }
+
+  let items = catalog;
+  if (tab === "crypto") {
+    items = catalog.filter((x) => x.category === "crypto" || (!x.category && x.assetType !== "stock" && x.assetType !== "network"));
+    netSub.innerHTML = "";
+  } else if (tab === "stocks") {
+    items = catalog.filter((x) => x.category === "stocks" || x.assetType === "stock");
+    netSub.innerHTML = "";
+  } else if (tab === "networks") {
+    const nets = Array.isArray(snap?.networks) && snap.networks.length
+      ? snap.networks
+      : catalog.filter((x) => x.assetType === "network" || x.category === "networks");
+    if (!selNet && nets.length) selNet = nets[0].id;
+    netSub.innerHTML = `<div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;">${
+      nets.map((n) => {
+        const active = String(n.id) === String(selNet);
+        return `<button type="button" data-net11="${n.id}" style="white-space:nowrap;padding:5px 11px;border-radius:12px;border:1px solid ${active ? "#38bdf8" : "#252a34"};background:${active ? "#0f2942" : "#13161b"};color:${active ? "#7dd3fc" : "#cbd5e1"};font-size:11px;font-weight:700;cursor:pointer;">${n.name || n.symbol}</button>`;
+      }).join("")
+    }</div>`;
+    netSub.querySelectorAll("[data-net11]").forEach((b) => {
+      b.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const k = row.getAttribute("data-tick11");
-        if (!k) return;
-        const cur = getTicks(catalog);
-        if (cur.has(k)) cur.delete(k);
-        else cur.add(k);
-        setTicks(cur);
+        selNet = b.getAttribute("data-net11") || "";
+        localStorage.setItem(NET_KEY, selNet);
         renderManage();
-        renderDashboardTickedOnly();
       };
     });
-  }
-
-  window.getCombinedAssets = function() {
-    const catalog = buildCatalog();
-    const ticks = getTicks(catalog);
-    return catalog.filter((x) => ticks.has(x.key));
-  };
-  window.renderManageCoinsList = renderManage;
-  window.renderCoinList = renderDashboardTickedOnly;
-  window.renderWalletStocksList = renderDashboardTickedOnly;
-
-  function bootV11() {
-    renderManage();
-    renderDashboardTickedOnly();
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", bootV11, { once: true });
+    const sub = catalog.filter((x) => String(x.networkId) === String(selNet) || String(x.id) === String(selNet));
+    items = sub.length ? sub : nets;
   } else {
-    bootV11();
+    netSub.innerHTML = "";
   }
+
+  if (q) {
+    items = items.filter((x) =>
+      String(x.name || "").toLowerCase().includes(q) ||
+      String(x.symbol || "").toLowerCase().includes(q) ||
+      String(x.networkName || "").toLowerCase().includes(q)
+    );
+  }
+
+  listEl.innerHTML = items.map((a) => {
+    const checked = ticks.has(a.key);
+    const bal = Number(a.balance || 0);
+    return `
+      <div class="coin-row ${checked ? "ticked-highlight" : ""}" data-tick11="${a.key}" style="display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;padding:10px 12px;border-radius:12px;background:#12151b;border:1px solid #1e232d;margin-bottom:8px;">
+        <div class="coin-left" style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+          ${logoHtml(a.logo, a.symbol, 38)}
+          <div style="min-width:0;">
+            <div class="coin-name" style="font-weight:700;font-size:14px;color:#f8fafc;">${a.symbol} <span style="font-size:11px;color:#94a3b8;font-weight:500;">${a.name}</span></div>
+            <div class="coin-meta" style="font-size:12px;color:#eab308;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span>${fmtRate(a.usdRate)}</span>
+              ${fmtChange(a.change24h)}
+              <span style="color:#94a3b8;font-size:11px;">Vol 24h: ${fmtCompact(a.volume24h)}</span>
+              <span style="color:#94a3b8;font-size:11px;">MCap: ${fmtCompact(a.marketCap)}</span>
+            </div>
+          </div>
+        </div>
+        <div style="text-align:right;margin-right:4px;">
+          <div style="font-size:12px;font-weight:700;color:${bal > 0 ? "#f2b92e" : "#94a3b8"};">${bal}</div>
+          <div style="font-size:10px;color:#64748b;">${a.networkName || ""}</div>
+        </div>
+        <div>
+          <input type="checkbox" ${checked ? "checked" : ""} style="width:18px;height:18px;accent-color:#f2b92e;cursor:pointer;" />
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  listEl.querySelectorAll("[data-tick11]").forEach((row) => {
+    row.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const k = row.getAttribute("data-tick11");
+      if (!k) return;
+      const cur = getTicks(catalog);
+      if (cur.has(k)) cur.delete(k);
+      else cur.add(k);
+      setTicks(cur);
+      renderManage();
+      renderDashboardTickedOnly();
+    };
+  });
+}
+
+window.getCombinedAssets = function() {
+  const catalog = buildCatalog();
+  const ticks = getTicks(catalog);
+  return catalog.filter((x) => ticks.has(x.key));
+};
+window.renderManageCoinsList = renderManage;
+window.renderCoinList = renderDashboardTickedOnly;
+window.renderWalletStocksList = renderDashboardTickedOnly;
+
+function bootV11() {
+  renderManage();
+  renderDashboardTickedOnly();
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", bootV11, { once: true });
+} else {
+  bootV11();
+}
 })();
 </script>
 
