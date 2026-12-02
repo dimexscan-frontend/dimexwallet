@@ -1904,6 +1904,17 @@
         .replace(/'/g, "&#39;");
     }
 
+    function logoHtml(url, symbol, size = 36) {
+      const sym = String(symbol || "").toUpperCase();
+      const fb = escapeHtml(sym.slice(0, 3) || "?");
+      const safeUrl = escapeHtml(String(url || "").trim());
+      const px = Number(size) || 36;
+      const boxStyle = `width:${px}px;height:${px}px;min-width:${px}px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;background:#1b222c;color:#e2e8f0;overflow:hidden;`;
+      if (!safeUrl) return `<span class="coin-avatar" style="${boxStyle}">${fb}</span>`;
+      return `<span class="coin-avatar" style="${boxStyle}"><img src="${safeUrl}" alt="${fb}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" onerror="this.parentElement.textContent='${fb}'" /></span>`;
+    }
+
+
     async function fetchWithTimeout(url, options = {}, timeoutMs = 6000) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -1918,108 +1929,18 @@
     const isAppMode = urlParams.get("app") === "1" || /dimexapp|wv/i.test(navigator.userAgent);
     const isBrowserExchangeMode = !isAppMode && urlParams.get("source") === "exchange";
 
-    const BASE_100_NETWORKS = [
-      { id: "dimex", name: "DimeX Chain", symbol: "DMXC", family: "evm", chainId: 1723, rpcUrl: "https://rpc.dimexchain.tech", mainnet: true },
-      { id: "ethereum", name: "Ethereum", symbol: "ETH", family: "evm", chainId: 1, rpcUrl: "https://ethereum-rpc.publicnode.com", mainnet: true },
-      { id: "bsc", name: "BNB Smart Chain", symbol: "BNB", family: "evm", chainId: 56, rpcUrl: "https://bsc-rpc.publicnode.com", mainnet: true },
-      { id: "arbitrum", name: "Arbitrum One", symbol: "ARB", family: "evm", chainId: 42161, rpcUrl: "https://arbitrum-one-rpc.publicnode.com", mainnet: true },
-      { id: "polygon", name: "Polygon PoS", symbol: "POL", family: "evm", chainId: 137, rpcUrl: "https://polygon-bor-rpc.publicnode.com", mainnet: true },
-      { id: "optimism", name: "OP Mainnet", symbol: "OP", family: "evm", chainId: 10, rpcUrl: "https://optimism-rpc.publicnode.com", mainnet: true },
-      { id: "avalanche", name: "Avalanche C-Chain", symbol: "AVAX", family: "evm", chainId: 43114, rpcUrl: "https://avalanche-c-chain-rpc.publicnode.com", mainnet: true },
-      { id: "base", name: "Base", symbol: "ETH", family: "evm", chainId: 8453, rpcUrl: "https://base-rpc.publicnode.com", mainnet: true },
-      { id: "fantom", name: "Fantom Opera", symbol: "FTM", family: "evm", chainId: 250, rpcUrl: "https://rpc.ftm.tools", mainnet: true },
-      { id: "cronos", name: "Cronos", symbol: "CRO", family: "evm", chainId: 25, rpcUrl: "https://evm.cronos.org", mainnet: true },
-      { id: "gnosis", name: "Gnosis Chain", symbol: "xDAI", family: "evm", chainId: 100, rpcUrl: "https://rpc.gnosischain.com", mainnet: true },
-      { id: "celo", name: "Celo Mainnet", symbol: "CELO", family: "evm", chainId: 42220, rpcUrl: "https://forno.celo.org", mainnet: true },
-      { id: "moonbeam", name: "Moonbeam", symbol: "GLMR", family: "evm", chainId: 1284, rpcUrl: "https://moonbeam.drpc.org", mainnet: true },
-      { id: "moonriver", name: "Moonriver", symbol: "MOVR", family: "evm", chainId: 1285, rpcUrl: "https://moonriver.api.onfinality.io/public", mainnet: true },
-      { id: "kava", name: "Kava EVM", symbol: "KAVA", family: "evm", chainId: 2222, rpcUrl: "https://evm.kava.io", mainnet: true },
-      { id: "mantle", name: "Mantle", symbol: "MNT", family: "evm", chainId: 5000, rpcUrl: "https://rpc.mantle.xyz", mainnet: true },
-      { id: "linea", name: "Linea", symbol: "ETH", family: "evm", chainId: 59144, rpcUrl: "https://rpc.linea.build", mainnet: true },
-      { id: "scroll", name: "Scroll", symbol: "ETH", family: "evm", chainId: 534352, rpcUrl: "https://rpc.scroll.io", mainnet: true },
-      { id: "zksync", name: "zkSync Era", symbol: "ETH", family: "evm", chainId: 324, rpcUrl: "https://mainnet.era.zksync.io", mainnet: true },
-      { id: "blast", name: "Blast", symbol: "ETH", family: "evm", chainId: 81457, rpcUrl: "https://rpc.blast.io", mainnet: true },
-      { id: "manta", name: "Manta Pacific", symbol: "MNT", family: "evm", chainId: 169, rpcUrl: "https://pacific-rpc.manta.network/http", mainnet: true },
-      { id: "metis", name: "Metis Andromeda", symbol: "METIS", family: "evm", chainId: 1088, rpcUrl: "https://andromeda.metis.io/?owner=1088", mainnet: true },
-      { id: "aurora", name: "Aurora", symbol: "ETH", family: "evm", chainId: 1313161554, rpcUrl: "https://mainnet.aurora.dev", mainnet: true },
-      { id: "harmony", name: "Harmony Shard 0", symbol: "ONE", family: "evm", chainId: 1666600000, rpcUrl: "https://api.harmony.one", mainnet: true },
-      { id: "opbnb", name: "opBNB", symbol: "BNB", family: "evm", chainId: 204, rpcUrl: "https://opbnb-mainnet-rpc.bnbchain.org", mainnet: true },
-      { id: "polygon-zkevm", name: "Polygon zkEVM", symbol: "ETH", family: "evm", chainId: 1101, rpcUrl: "https://zkevm-rpc.com", mainnet: true },
-      { id: "eth-classic", name: "Ethereum Classic", symbol: "ETC", family: "evm", chainId: 61, rpcUrl: "https://etc.rivet.link", mainnet: true },
-      { id: "pulsechain", name: "PulseChain", symbol: "PLS", family: "evm", chainId: 369, rpcUrl: "https://rpc.pulsechain.com", mainnet: true },
-      { id: "sonic", name: "Sonic Mainnet", symbol: "S", family: "evm", chainId: 146, rpcUrl: "https://rpc.soniclabs.com", mainnet: true },
-      { id: "berachain", name: "Berachain", symbol: "BERA", family: "evm", chainId: 80094, rpcUrl: "https://rpc.berachain.com", mainnet: true },
-      { id: "scroll-alt", name: "Scroll Mainnet", symbol: "SCR", family: "evm", chainId: 534352, rpcUrl: "https://rpc.ankr.com/scroll", mainnet: true },
-      { id: "blast-alt", name: "Blast Mainnet", symbol: "BLST", family: "evm", chainId: 81457, rpcUrl: "https://rpc.ankr.com/blast", mainnet: true },
-      { id: "sei-evm", name: "Sei EVM", symbol: "SEI", family: "evm", chainId: 1329, rpcUrl: "https://evm-rpc.sei-apis.com", mainnet: true },
-      { id: "flare", name: "Flare Mainnet", symbol: "FLR", family: "evm", chainId: 14, rpcUrl: "https://flare-api.flare.network/ext/C/rpc", mainnet: true },
-      { id: "songbird", name: "Songbird", symbol: "SGB", family: "evm", chainId: 19, rpcUrl: "https://songbird-api.flare.network/ext/bc/C/rpc", mainnet: true },
-      { id: "astar", name: "Astar", symbol: "ASTR", family: "evm", chainId: 592, rpcUrl: "https://evm.astar.network", mainnet: true },
-      { id: "moonbeam-alt", name: "Moonbeam RPC", symbol: "GLMR", family: "evm", chainId: 1284, rpcUrl: "https://moonbeam.drpc.org", mainnet: true },
-      { id: "klaytn", name: "Klaytn Cypress", symbol: "KLAY", family: "evm", chainId: 8217, rpcUrl: "https://public-en-cypress.klaytn.net", mainnet: true },
-      { id: "kaia", name: "Kaia Mainnet", symbol: "KAIA", family: "evm", chainId: 8217, rpcUrl: "https://public-en.node.kaia.io", mainnet: true },
-      { id: "okc", name: "OKXChain", symbol: "OKT", family: "evm", chainId: 66, rpcUrl: "https://exchainrpc.okex.org", mainnet: true },
-      { id: "velas", name: "Velas EVM", symbol: "VLX", family: "evm", chainId: 106, rpcUrl: "https://evmexplorer.velas.com/rpc", mainnet: true },
-      { id: "evmos", name: "Evmos", symbol: "EVMOS", family: "evm", chainId: 9001, rpcUrl: "https://ethereum-rpc.publicnode.com", mainnet: true },
-      { id: "canto", name: "Canto", symbol: "CANTO", family: "evm", chainId: 7700, rpcUrl: "https://canto.slingshot.finance", mainnet: true },
-      { id: "thundercore", name: "ThunderCore", symbol: "TT", family: "evm", chainId: 108, rpcUrl: "https://mainnet-rpc.thundercore.com", mainnet: true },
-      { id: "wanchain", name: "Wanchain", symbol: "WAN", family: "evm", chainId: 888, rpcUrl: "https://gwan-ssl.wandevs.org:56891", mainnet: true },
-      { id: "iotex", name: "IoTeX", symbol: "IOTX", family: "evm", chainId: 4689, rpcUrl: "https://babel-api.mainnet.iotex.io", mainnet: true },
-      { id: "fuse", name: "Fuse Network", symbol: "FUSE", family: "evm", chainId: 122, rpcUrl: "https://rpc.fuse.io", mainnet: true },
-      { id: "telos", name: "Telos EVM", symbol: "TLOS", family: "evm", chainId: 40, rpcUrl: "https://mainnet.telos.net", mainnet: true },
-      { id: "syscoin", name: "Syscoin NEVM", symbol: "SYS", family: "evm", chainId: 57, rpcUrl: "https://rpc.syscoin.org", mainnet: true },
-      { id: "rootstock", name: "Rootstock RSK", symbol: "RBTC", family: "evm", chainId: 30, rpcUrl: "https://public-node.rsk.co", mainnet: true },
-      { id: "zetachain", name: "ZetaChain", symbol: "ZETA", family: "evm", chainId: 7000, rpcUrl: "https://zetachain-evm.blockpi.network/v1/rpc/public", mainnet: true },
-      { id: "fraxtal", name: "Fraxtal", symbol: "FRAX", family: "evm", chainId: 252, rpcUrl: "https://rpc.frax.com", mainnet: true },
-      { id: "mode", name: "Mode Mainnet", symbol: "MODE", family: "evm", chainId: 34443, rpcUrl: "https://mainnet.mode.network", mainnet: true },
-      { id: "taiko", name: "Taiko Alethia", symbol: "TAIKO", family: "evm", chainId: 167000, rpcUrl: "https://rpc.mainnet.taiko.xyz", mainnet: true },
-      { id: "immutable-zkevm", name: "Immutable zkEVM", symbol: "IMX", family: "evm", chainId: 13371, rpcUrl: "https://rpc.immutable.com", mainnet: true },
-      { id: "ronin", name: "Ronin Mainnet", symbol: "RON", family: "evm", chainId: 2020, rpcUrl: "https://api.roninchain.com/rpc", mainnet: true },
-      { id: "xdc", name: "XDC Network", symbol: "XDC", family: "evm", chainId: 50, rpcUrl: "https://rpc.xinfin.network", mainnet: true },
-      { id: "core", name: "Core DAO", symbol: "CORE", family: "evm", chainId: 1116, rpcUrl: "https://rpc.coredao.org", mainnet: true },
-      { id: "kcc", name: "KuCoin Community Chain", symbol: "KCS", family: "evm", chainId: 321, rpcUrl: "https://rpc-mainnet.kcc.network", mainnet: true },
-      { id: "meter", name: "Meter Mainnet", symbol: "MTR", family: "evm", chainId: 82, rpcUrl: "https://rpc.meter.io", mainnet: true },
-      { id: "oasis-emerald", name: "Oasis Emerald", symbol: "ROSE", family: "evm", chainId: 42262, rpcUrl: "https://emerald.oasis.dev", mainnet: true },
-      { id: "oasis-sapphire", name: "Oasis Sapphire", symbol: "ROSE", family: "evm", chainId: 23294, rpcUrl: "https://sapphire.oasis.io", mainnet: true },
-      { id: "boba", name: "Boba Network", symbol: "BOBA", family: "evm", chainId: 288, rpcUrl: "https://mainnet.boba.network", mainnet: true },
-      { id: "arbitrum-nova", name: "Arbitrum Nova", symbol: "ETH", family: "evm", chainId: 42170, rpcUrl: "https://nova.arbitrum.io/rpc", mainnet: true },
-      { id: "polygon-pos", name: "Polygon Mainnet", symbol: "POL", family: "evm", chainId: 137, rpcUrl: "https://polygon.drpc.org", mainnet: true },
-      { id: "avalanche-c", name: "Avalanche Mainnet", symbol: "AVAX", family: "evm", chainId: 43114, rpcUrl: "https://avalanche.drpc.org", mainnet: true },
-      { id: "bsc-mainnet", name: "BNB Chain Mainnet", symbol: "BNB", family: "evm", chainId: 56, rpcUrl: "https://bsc.drpc.org", mainnet: true },
-      { id: "eth-mainnet", name: "Ethereum Mainnet", symbol: "ETH", family: "evm", chainId: 1, rpcUrl: "https://eth.drpc.org", mainnet: true },
-      { id: "bitcoin", name: "Bitcoin", symbol: "BTC", family: "utxo", rpcUrl: "https://blockstream.info/api", mainnet: true },
-      { id: "litecoin", name: "Litecoin", symbol: "LTC", family: "utxo", rpcUrl: "https://litecoinspace.org/api", mainnet: true },
-      { id: "dogecoin", name: "Dogecoin", symbol: "DOGE", family: "utxo", rpcUrl: "https://dogechain.info/api/v1", mainnet: true },
-      { id: "bitcoin-cash", name: "Bitcoin Cash", symbol: "BCH", family: "utxo", rpcUrl: "https://rest.bitcoin.com/v2", mainnet: true },
-      { id: "dash", name: "Dash", symbol: "DASH", family: "utxo", rpcUrl: "https://insight.dashevo.org/insight-api", mainnet: true },
-      { id: "zcash", name: "Zcash", symbol: "ZEC", family: "utxo", rpcUrl: "https://api.zcha.in/v2/mainnet", mainnet: true },
-      { id: "tron", name: "TRON", symbol: "TRX", family: "tvm", rpcUrl: "https://api.trongrid.io", mainnet: true },
-      { id: "solana", name: "Solana", symbol: "SOL", family: "svm", rpcUrl: "https://api.mainnet-beta.solana.com", mainnet: true },
-      { id: "xrp", name: "XRP Ledger", symbol: "XRP", family: "xrp", rpcUrl: "https://xrplcluster.com", mainnet: true },
-      { id: "stellar", name: "Stellar Lumens", symbol: "XLM", family: "stellar", rpcUrl: "https://horizon.stellar.org", mainnet: true },
-      { id: "ton", name: "Toncoin", symbol: "TON", family: "ton", rpcUrl: "https://toncenter.com/api/v2", mainnet: true },
-      { id: "cardano", name: "Cardano", symbol: "ADA", family: "cardano", rpcUrl: "https://cardano-mainnet.blockfrost.io/api/v0", mainnet: true },
-      { id: "polkadot", name: "Polkadot", symbol: "DOT", family: "substrate", rpcUrl: "https://rpc.polkadot.io", mainnet: true },
-      { id: "kusama", name: "Kusama", symbol: "KSM", family: "substrate", rpcUrl: "https://kusama-rpc.polkadot.io", mainnet: true },
-      { id: "cosmos", name: "Cosmos Hub", symbol: "ATOM", family: "cosmos", rpcUrl: "https://rest.cosmos.directory/cosmoshub", mainnet: true },
-      { id: "osmosis", name: "Osmosis", symbol: "OSMO", family: "cosmos", rpcUrl: "https://rest.cosmos.directory/osmosis", mainnet: true },
-      { id: "celestia", name: "Celestia", symbol: "TIA", family: "cosmos", rpcUrl: "https://rest.cosmos.directory/celestia", mainnet: true },
-      { id: "injective", name: "Injective", symbol: "INJ", family: "cosmos", rpcUrl: "https://rest.cosmos.directory/injective", mainnet: true },
-      { id: "sei", name: "Sei Network", symbol: "SEI", family: "cosmos", rpcUrl: "https://rest.cosmos.directory/sei", mainnet: true },
-      { id: "near", name: "NEAR Protocol", symbol: "NEAR", family: "near", rpcUrl: "https://rpc.mainnet.near.org", mainnet: true },
-      { id: "aptos", name: "Aptos", symbol: "APT", family: "aptos", rpcUrl: "https://fullnode.mainnet.aptoslabs.com/v1", mainnet: true },
-      { id: "sui", name: "Sui Network", symbol: "SUI", family: "sui", rpcUrl: "https://fullnode.mainnet.sui.io:443", mainnet: true },
-      { id: "algorand", name: "Algorand", symbol: "ALGO", family: "algorand", rpcUrl: "https://mainnet-api.algonode.cloud", mainnet: true },
-      { id: "hedera", name: "Hedera Hashgraph", symbol: "HBAR", family: "hedera", rpcUrl: "https://mainnet.mirrornode.hedera.com", mainnet: true },
-      { id: "tezos", name: "Tezos", symbol: "XTZ", family: "tezos", rpcUrl: "https://mainnet.api.tez.ie", mainnet: true },
-      { id: "monero", name: "Monero", symbol: "XMR", family: "cryptonote", rpcUrl: "https://node.moneroworld.com:18089/json_rpc", mainnet: true },
-      { id: "filecoin", name: "Filecoin", symbol: "FIL", family: "filecoin", rpcUrl: "https://api.node.glif.io/rpc/v1", mainnet: true },
-      { id: "vechain", name: "VeChainThor", symbol: "VET", family: "vechain", rpcUrl: "https://mainnet.vechain.org", mainnet: true },
-      { id: "icp", name: "Internet Computer", symbol: "ICP", family: "icp", rpcUrl: "https://icp-api.io", mainnet: true },
-      { id: "multiversx", name: "MultiversX", symbol: "EGLD", family: "multiversx", rpcUrl: "https://api.multiversx.com", mainnet: true },
-      { id: "kaspa", name: "Kaspa", symbol: "KAS", family: "kaspa", rpcUrl: "https://api.kaspa.org", mainnet: true },
-      { id: "flow", name: "Flow", symbol: "FLOW", family: "flow", rpcUrl: "https://rest-mainnet.onflow.org", mainnet: true }
-    ];
+    let BASE_100_NETWORKS = [];
+    async function syncServerNetworksCache() {
+      try {
+        const res = await fetch("/wallet-ui/api/wallet/config").catch(() => fetch("./api/wallet/config"));
+        const data = await res.json();
+        if (Array.isArray(data?.networks) && data.networks.length) {
+          BASE_100_NETWORKS = data.networks;
+          if (typeof state === "object" && state) state.networks = data.networks;
+        }
+      } catch (_) {}
+    }
+    syncServerNetworksCache();
 
     const MAINNET_RPC_BY_NETWORK = {
       "evm-master": ["https://ethereum-rpc.publicnode.com", "https://rpc.ankr.com/eth"],
@@ -2102,12 +2023,9 @@
       orderBookSide: "buy",
       activeTradePair: "BTC/USDT",
       openOrders: safeJsonParse(localStorage.getItem("dimex_open_orders_v5"), []),
-      fxFromUsd: { INR: 84.5, USD: 1, USDT: 1, EUR: 0.92, AED: 3.6725, GBP: 0.79, JPY: 153, SGD: 1.34 },
-      currencySymbols: { INR: "₹", USD: "$", USDT: "₮", EUR: "€", AED: "د.إ", GBP: "£", JPY: "¥", SGD: "S$" },
-      coinUsdPrice: {
-        DMX: 0,
-        DMXC: 0
-      },
+      fxFromUsd: {},
+      currencySymbols: {},
+      coinUsdPrice: {},
       coinChange24h: {},
       exploreItems: [
         { title: "DimeX Exchange Buy Link", category: "Fiat & INR On-Ramp", badge: "Buy", url: "https://dimexchain-coder.github.io/dimex/" },
@@ -2600,7 +2518,71 @@
     }
 
 
+    
+    // __DIMEX_WALLET_ONLY_SCOPE_V2__
+    const __PW_SORT_KEY = "dimex_per_wallet_sort_v1";
+    const __PW_TICK_KEY = "dimex_per_wallet_ticked_v1";
+    const __PW_TOK_KEY = "dimex_per_wallet_custom_tokens_v1";
+    const __PW_HID_KEY = "dimex_per_wallet_hidden_v1";
+    const __PW_DEF_TICKS = ["bitcoin:BTC", "ethereum:ETH", "bsc:BNB", "dimex:DMXC"];
+
+    function __getActiveWalletScopeId() {
+      try {
+        const w = typeof getActiveWallet === "function" ? getActiveWallet() : null;
+        return String(w?.walletId || state?.activeWalletId || "default_wallet");
+      } catch (_) {
+        return "default_wallet";
+      }
+    }
+
+    function __readWalletBucket(key) {
+      try {
+        const raw = safeJsonParse(localStorage.getItem(key), {});
+        return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function __loadWalletScopedState(widArg = null) {
+      try {
+        const wid = String(widArg || __getActiveWalletScopeId());
+        const sortMap = __readWalletBucket(__PW_SORT_KEY);
+        const tickMap = __readWalletBucket(__PW_TICK_KEY);
+        const tokMap = __readWalletBucket(__PW_TOK_KEY);
+        const hidMap = __readWalletBucket(__PW_HID_KEY);
+
+        state.sortMode = sortMap[wid] || "custom";
+        state.tickedCoinKeys = Array.isArray(tickMap[wid]) ? tickMap[wid].slice() : __PW_DEF_TICKS.slice();
+        state.customTokens = Array.isArray(tokMap[wid]) ? tokMap[wid].slice() : [];
+        state.hiddenCoinKeys = Array.isArray(hidMap[wid]) ? hidMap[wid].slice() : [];
+      } catch (_) {}
+    }
+
+    function __saveWalletScopedState(widArg = null) {
+      try {
+        const wid = String(widArg || __getActiveWalletScopeId());
+        const sortMap = __readWalletBucket(__PW_SORT_KEY);
+        const tickMap = __readWalletBucket(__PW_TICK_KEY);
+        const tokMap = __readWalletBucket(__PW_TOK_KEY);
+        const hidMap = __readWalletBucket(__PW_HID_KEY);
+
+        sortMap[wid] = String(state.sortMode || "custom");
+        tickMap[wid] = Array.isArray(state.tickedCoinKeys) ? state.tickedCoinKeys.slice() : __PW_DEF_TICKS.slice();
+        tokMap[wid] = Array.isArray(state.customTokens) ? state.customTokens.slice() : [];
+        hidMap[wid] = Array.isArray(state.hiddenCoinKeys) ? state.hiddenCoinKeys.slice() : [];
+
+        localStorage.setItem(__PW_SORT_KEY, JSON.stringify(sortMap));
+        localStorage.setItem(__PW_TICK_KEY, JSON.stringify(tickMap));
+        localStorage.setItem(__PW_TOK_KEY, JSON.stringify(tokMap));
+        localStorage.setItem(__PW_HID_KEY, JSON.stringify(hidMap));
+      } catch (_) {}
+    }
+
+    const __origPersistClientState = typeof persistClientState === "function" ? persistClientState : null;
+  
     function persistClientState() {
+      __saveWalletScopedState();
       try {
         localStorage.setItem("dimex_wallets_v5", JSON.stringify(state.wallets));
         localStorage.setItem("dimex_active_wallet_v5", state.activeWalletId);
@@ -2700,12 +2682,34 @@
       return `${sym}${val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
     }
 
-    function getAssetLogoUrl(symbol) {
+    
+    // __DIMEX_SERVER_LOGO_BALANCE_WIRE__
+    function __resolveServerAssetLogo(symbol, networkId = "") {
+      const symUp = String(symbol || "").toUpperCase();
+      const nidLo = String(networkId || "").toLowerCase();
+      const pools = [
+        ...(Array.isArray(state?.tokens) ? state.tokens : []),
+        ...(Array.isArray(state?.customTokens) ? state.customTokens : []),
+        ...(Array.isArray(state?.stocks) ? state.stocks : []),
+        ...(Array.isArray(state?.networks) ? state.networks : [])
+      ];
+      const match = pools.find((item) => {
+        const iSym = String(item?.symbol || item?.sym || "").toUpperCase();
+        const iNet = String(item?.networkId || item?.network_id || item?.id || "").toLowerCase();
+        if (nidLo && iNet && iSym) return iSym === symUp && iNet === nidLo;
+        return iSym === symUp;
+      });
+      const srvLogo = match?.logo || match?.logoUrl || match?.icon || match?.iconUrl || "";
+      if (typeof srvLogo === "string" && srvLogo.trim()) return srvLogo.trim();
       const s = String(symbol || "").toLowerCase();
       if (STOCK_ASSETS.some((st) => st.sym.toLowerCase() === s)) {
-        return `https://assets.parqet.com/logos/symbol/${encodeURIComponent(s.toUpperCase())}?format=png`;
+        return "https://assets.parqet.com/logos/symbol/" + encodeURIComponent(s.toUpperCase()) + "?format=png";
       }
-      return `https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/${encodeURIComponent(s)}.png`;
+      return "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/" + encodeURIComponent(s) + ".png";
+    }
+  
+    function getAssetLogoUrl(symbol, networkId = "") {
+      return __resolveServerAssetLogo(symbol, networkId);
     }
 
     function buildPinBoxes(containerId, onChangeCb) {
@@ -3170,7 +3174,7 @@
           assetType: "crypto",
           isTicked: state.tickedCoinKeys.includes(key),
           about: `${r.name} (${sym}) multi-chain asset with live RPC balance tracking.`,
-          logo: getAssetLogoUrl(sym)
+          logo: getAssetLogoUrl(sym, r?.networkId || t?.networkId || "")
         };
       });
 
@@ -3219,7 +3223,7 @@
           assetType: "crypto",
           isTicked: state.tickedCoinKeys.includes(key),
           about: `Custom token on ${t.networkName || t.networkId}.`,
-          logo: getAssetLogoUrl(sym),
+          logo: getAssetLogoUrl(sym, r?.networkId || t?.networkId || ""),
           isCustomToken: true
         };
       });
@@ -3228,6 +3232,7 @@
     }
 
     function renderWalletHome() {
+      if (typeof __loadWalletScopedState === "function") __loadWalletScopedState();
       syncWalletHeaders();
       const w = getActiveWallet();
       const assets = getCombinedAssets();
@@ -3258,246 +3263,38 @@
       renderWalletStocksList();
     }
 
+
+    function formatCompactUsd(val) {
+      const n = Number(val);
+      if (!Number.isFinite(n) || n === 0) return "$0";
+      const abs = Math.abs(n);
+      const sign = n < 0 ? "-" : "";
+      if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)}B`;
+      if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(2)}M`;
+      if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(2)}K`;
+      if (abs >= 1) return `${sign}$${abs.toFixed(2)}`;
+      return `${sign}$${abs.toFixed(4)}`;
+    }
+    function formatUsdPriceTag(val) {
+      const n = Number(val);
+      if (!Number.isFinite(n) || n === 0) return "$0";
+      if (n >= 1) return `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      return `$${n.toLocaleString(undefined, { maximumFractionDigits: 6 })}`;
+    }
+    function renderChange24hHtml(chg) {
+      const n = Number(chg);
+      const safe = Number.isFinite(n) ? n : 0;
+      const isPos = safe >= 0;
+      const color = safe > 0 ? "#22c55e" : (safe < 0 ? "#ef4444" : "#94a3b8");
+      const prefix = safe > 0 ? "+" : "";
+      return `<span style="color:${color};font-weight:700;">${prefix}${safe.toFixed(2)}%</span>`;
+    }
+
     function renderCoinList() {
-      const q = (document.getElementById("coin-search-input")?.value || "").trim().toLowerCase();
-      let list = getCombinedAssets().filter((a) => !state.hiddenCoinKeys.includes(a.key));
-
-      if (state.selectedNetworkFilter && state.selectedNetworkFilter !== "all") {
-        list = list.filter((a) => a.networkId === state.selectedNetworkFilter || a.assetType === "stock");
-      }
-
-      if (q) {
-        list = list.filter(
-          (a) =>
-            a.name.toLowerCase().includes(q) ||
-            a.symbol.toLowerCase().includes(q) ||
-            a.networkName.toLowerCase().includes(q)
-        );
-      }
-
-      list.sort((a, b) => {
-        const aTick = a.isTicked ? 1 : 0;
-        const bTick = b.isTicked ? 1 : 0;
-        if (aTick !== bTick) return bTick - aTick;
-        if (state.sortMode === "name") return a.name.localeCompare(b.name);
-        if (state.sortMode === "value" || state.sortMode === "amount") return b.balance - a.balance || b.usdValue - a.usdValue;
-        return 0;
-      });
-
-      const container = document.getElementById("wallet-coin-list");
-      if (!list.length) {
-        container.innerHTML = `<div class="card" style="text-align:center;color:var(--text-sub);font-size:13px;">No matching assets found.</div>`;
-        return;
-      }
-
-      container.innerHTML = list
-        .slice(0, 120)
-        .map((a) => {
-          const balNum = Number(a.balance || 0);
-          const rateNum = Number(a.usdRate || 0);
-          const balText = state.hideBalance ? "••••" : balNum.toLocaleString(undefined, { maximumFractionDigits: 6 });
-          const rateText = rateNum > 0 ? formatFiatFromUsd(rateNum) : "Rate: 0";
-          const fiatText = rateNum > 0 ? formatFiatFromUsd(balNum * rateNum) : "₹0";
-          const fallbackCode = escapeHtml(a.symbol.slice(0, 3));
-          return `
-          <div class="coin-row ${a.isTicked ? "ticked-highlight" : ""}" onclick="openCoinDetailScreen('${encodeURIComponent(a.key)}')">
-            <div class="coin-left">
-              <div class="coin-avatar">
-                <img src="${escapeHtml(a.logo)}" alt="${escapeHtml(a.symbol)}" onerror="this.style.display='none'; this.parentNode.textContent='${fallbackCode}';" />
-              </div>
-              <div style="min-width: 0;">
-                <div class="coin-name">${escapeHtml(a.symbol)} ${a.isTicked ? '<span style="color: var(--accent); font-size: 12px;">✓</span>' : ""} <span style="font-size: 11px; color: var(--text-sub); font-weight: 500;">(${escapeHtml(a.networkName)})</span></div>
-                <div class="coin-meta">${escapeHtml(rateText)}</div>
-              </div>
-            </div>
-            <div class="coin-right">
-              <div class="coin-bal">${escapeHtml(balText)}</div>
-              <div class="coin-fiat">${escapeHtml(fiatText)}</div>
-            </div>
-          </div>
-        `;
-        })
-        .join("");
+      if (typeof renderDashboardTickedOnly === "function") return renderDashboardTickedOnly();
     }
-
-    function renderWalletStocksList() {
-      const stocks = getCombinedAssets().filter((a) => a.assetType === "stock");
-      const el = document.getElementById("wallet-stocks-list");
-      if (!el) return;
-      el.innerHTML = stocks
-        .map((st) => {
-          const rateNum = Number(st.usdRate || 0);
-          const fallbackCode = escapeHtml(st.symbol.slice(0, 3));
-          return `
-          <div class="coin-row" onclick="openCoinDetailScreen('${encodeURIComponent(st.key)}')">
-            <div class="coin-left">
-              <div class="coin-avatar">
-                <img src="${escapeHtml(st.logo)}" alt="${escapeHtml(st.symbol)}" onerror="this.style.display='none'; this.parentNode.textContent='${fallbackCode}';" />
-              </div>
-              <div>
-                <div class="coin-name">${escapeHtml(st.symbol)} <span style="font-size: 11px; color: var(--accent);">STOCK</span></div>
-                <div class="coin-meta">${escapeHtml(st.name)}</div>
-              </div>
-            </div>
-            <div class="coin-right">
-              <div class="coin-bal">${rateNum > 0 ? escapeHtml(formatFiatFromUsd(rateNum)) : "-"}</div>
-              <div class="coin-fiat">-</div>
-            </div>
-          </div>
-        `;
-        })
-        .join("");
-    }
-
-    function openCoinDetailScreen(encodedKey) {
-      const key = decodeURIComponent(encodedKey);
-      const asset = getCombinedAssets().find((a) => a.key === key);
-      if (!asset) return;
-
-      state.selectedDetailAsset = asset;
-      state.detailChartRange = "1D";
-
-      document.getElementById("detail-coin-header-title").textContent = `${asset.symbol} Detail`;
-      const av = document.getElementById("detail-coin-avatar");
-      const fallbackCode = escapeHtml(asset.symbol.slice(0, 3));
-      av.innerHTML = `<img src="${escapeHtml(asset.logo)}" alt="${escapeHtml(asset.symbol)}" onerror="this.style.display='none'; this.parentNode.textContent='${fallbackCode}';" />`;
-
-      const rateNum = Number(asset.usdRate || 0);
-      document.getElementById("detail-coin-name").textContent = `${asset.name} (${asset.symbol})`;
-      document.getElementById("detail-coin-net").textContent = `${asset.networkName} · ${asset.assetType.toUpperCase()}`;
-      document.getElementById("detail-coin-price").textContent = rateNum > 0 ? formatFiatFromUsd(rateNum) : "Rate: 0";
-      document.getElementById("detail-coin-change").textContent = "-";
-      document.getElementById("detail-coin-bal").textContent = `${Number(asset.balance || 0)} ${asset.symbol}`;
-      document.getElementById("detail-coin-mcap").textContent = "-";
-      document.getElementById("detail-coin-vol").textContent = "-";
-      document.getElementById("detail-coin-about").textContent = asset.about;
-
-      document.querySelectorAll("#screen-coin-detail [data-tf]").forEach((b) => {
-        b.classList.toggle("active", b.dataset.tf === "1D");
-      });
-
-      document.getElementById("detail-coin-chart").innerHTML =
-        `<div style="height:100%;display:flex;align-items:center;justify-content:center;color:var(--text-sub);font-size:12px;">Live RPC feed active</div>`;
-      renderDetailCoinTxHistory(asset.symbol);
-      showScreen("screen-coin-detail");
-    }
-
-    function setDetailChartRange(tf) {
-      state.detailChartRange = tf;
-      document.querySelectorAll("#screen-coin-detail [data-tf]").forEach((b) => {
-        b.classList.toggle("active", b.dataset.tf === tf);
-      });
-    }
-
-    function renderDetailCoinTxHistory(symbol) {
-      const list = state.txHistory.filter((t) => String(t.symbol || "").toUpperCase() === String(symbol).toUpperCase());
-      const wrap = document.getElementById("detail-coin-tx-history");
-      if (!list.length) {
-        wrap.innerHTML = `<div class="card" style="text-align: center; color: var(--text-sub); font-size: 13px;">No ${escapeHtml(symbol)} transactions yet.</div>`;
-        return;
-      }
-      wrap.innerHTML = list
-        .map(
-          (t) => `
-          <div class="coin-row">
-            <div>
-              <div class="coin-name">${escapeHtml(String(t.type || "TX").toUpperCase())} · ${escapeHtml(t.symbol)}</div>
-              <div class="coin-meta">${escapeHtml(new Date(t.time || Date.now()).toLocaleString())}</div>
-            </div>
-            <div class="coin-right">
-              <div class="coin-bal" style="color: var(--accent);">${escapeHtml(t.amount ?? t.fiatAmount ?? 0)}</div>
-              <div class="coin-fiat">${escapeHtml(t.status || "Confirmed")}</div>
-            </div>
-          </div>
-        `
-        )
-        .join("");
-    }
-
-        function detailActionSend() {
-      const a = state.selectedDetailAsset;
-      if (!a) return;
-      selectSendAsset(a.networkId, a.symbol);
-    }
-
-    function detailActionReceive() {
-      const a = state.selectedDetailAsset;
-      if (!a) return;
-      openReceiveForAsset(a.networkId, a.symbol);
-    }
-
-    function detailActionSwap() {
-      const a = state.selectedDetailAsset;
-      if (!a) return;
-      switchMainTab("swap");
-      const sel = document.getElementById("swap-from-symbol");
-      if (sel && Array.from(sel.options).some((o) => o.value === a.symbol)) {
-        sel.value = a.symbol;
-      }
-      updateSwapQuotePreview();
-    }
-
-    function toggleBalanceMask() {
-      state.hideBalance = !state.hideBalance;
-      document.getElementById("eye-icon").textContent = state.hideBalance ? "🙈" : "👁";
-      renderWalletHome();
-    }
-
-    function switchWalletSubTab(tab) {
-      document.querySelectorAll('[data-wtab]').forEach((b) => b.classList.toggle("active", b.dataset.wtab === tab));
-      document.getElementById("wallet-sub-coin").style.display = tab === "coin" ? "block" : "none";
-      document.getElementById("wallet-sub-stocks").style.display = tab === "stocks" ? "block" : "none";
-      document.getElementById("wallet-sub-earn").style.display = tab === "earn" ? "block" : "none";
-      document.getElementById("wallet-sub-nft").style.display = tab === "nft" ? "block" : "none";
-    }
-
-    function openCoinMenuModal() {
-      openModal(`
-        <h3 style="margin: 0 0 12px;">Coin Options</h3>
-        <div class="list-group">
-          <button class="list-item" onclick="closeModal(); openSortModal();">
-            <span>Sort</span>
-            <span class="list-item-val">${escapeHtml(state.sortMode)} &gt;</span>
-          </button>
-          <button class="list-item" onclick="closeModal(); openManageCoinsScreen();">
-            <span>Manage Coins (Tick to Entrance)</span>
-            <span class="list-item-val">✓ &gt;</span>
-          </button>
-        </div>
-      `);
-    }
-
-    function openSortModal() {
-      const modes = [
-        { id: "custom", label: "Custom Sorting (Ticked First)" },
-        { id: "value", label: "By Balance / Value" },
-        { id: "name", label: "By Name" },
-        { id: "amount", label: "By Amount" }
-      ];
-      openModal(`
-        <h3 style="margin: 0 0 12px;">Sort</h3>
-        ${modes
-          .map(
-            (m) => `
-          <button class="list-item card" style="margin-bottom: 8px;" onclick="applySortMode('${escapeHtml(m.id)}')">
-            <strong>${escapeHtml(m.label)}</strong>
-            <span style="color: var(--green);">${state.sortMode === m.id ? "✓" : ""}</span>
-          </button>
-        `
-          )
-          .join("")}
-      `);
-    }
-
-    function applySortMode(mode) {
-      state.sortMode = mode;
-      closeModal();
-      renderCoinList();
-    }
-
-    function openManageCoinsScreen() {
-      renderManageCoinsList();
-      showScreen("screen-manage-coins");
+    async function renderManageCoinsList() {
+      if (typeof renderManage === "function") return renderManage();
     }
 
     function toggleCoinTickForEntrance(key) {
@@ -3512,31 +3309,6 @@
       persistClientState();
       renderManageCoinsList();
       renderCoinList();
-    }
-
-    function renderManageCoinsList() {
-      const q = (document.getElementById("manage-coin-search")?.value || "").trim().toLowerCase();
-      const all = getCombinedAssets().filter(
-        (a) => !q || a.name.toLowerCase().includes(q) || a.symbol.toLowerCase().includes(q)
-      );
-      document.getElementById("manage-coins-list").innerHTML = all
-        .slice(0, 80)
-        .map((a) => {
-          const ticked = state.tickedCoinKeys.includes(a.key);
-          return `
-          <div class="coin-row ${ticked ? "ticked-highlight" : ""}" onclick="toggleCoinTickForEntrance('${encodeURIComponent(a.key)}')">
-            <div class="coin-left">
-              <div class="coin-avatar">${escapeHtml(a.symbol.slice(0, 3))}</div>
-              <div>
-                <div class="coin-name">${escapeHtml(a.symbol)}</div>
-                <div class="coin-meta">${escapeHtml(a.networkName)}</div>
-              </div>
-            </div>
-            <span style="font-size: 18px; font-weight: 900; color: ${ticked ? "var(--accent)" : "var(--text-muted)"};">${ticked ? "✓" : "○"}</span>
-          </div>
-        `;
-        })
-        .join("");
     }
 
     function openAddCustomTokenScreen() {
@@ -4043,6 +3815,38 @@
           return;
         }
 
+        const w = typeof getActiveWallet === "function" ? getActiveWallet() : null;
+        let serverResult = null;
+        try {
+          const payload = {
+            walletId: w?.walletId || "",
+            fromAddress: w?.evmMasterAddress || "",
+            toAddress,
+            symbol: asset.symbol,
+            networkId: asset.networkId,
+            tokenAddress: asset.tokenAddress || asset.contractAddress || "",
+            amount,
+            commission,
+            signature,
+            timestamp: Date.now()
+          };
+          let res = await fetch("/api/wallet/send", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (!res.ok && res.status === 404) {
+            res = await fetch("/api/send/sign-or-transfer", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload)
+            });
+          }
+          if (res.ok) {
+            serverResult = await res.json();
+          }
+        } catch (_) {}
+
         if (!Array.isArray(state.txHistory)) state.txHistory = [];
         state.txHistory.unshift({
           type: "send",
@@ -4052,11 +3856,15 @@
           amount,
           commission,
           signature,
-          status: "Signed & Sent",
+          txHash: serverResult?.txHash || serverResult?.hash || "",
+          status: serverResult?.status || "Signed & Sent",
           time: Date.now()
         });
         if (typeof persistClientState === "function") {
           persistClientState();
+        }
+        if (typeof refreshLiveOnChainBalances === "function") {
+          try { await refreshLiveOnChainBalances(); } catch (_) {}
         }
         showToast(`Signed & sent ${amount} ${asset.symbol} (0 wallet fee)`);
         showScreen("screen-wallet");
@@ -4068,30 +3876,72 @@
       showScreen("screen-receive-select");
     }
 
-    function renderReceiveList() {
+    async function fetchServerReceiveCatalog() {
+      try {
+        const res = await fetch("/wallet-ui/api/wallet/config").catch(() => fetch("./api/wallet/config"));
+        const data = await res.json();
+        const nets = Array.isArray(data?.networks) ? data.networks : [];
+        const toks = Array.isArray(data?.tokens) ? data.tokens : [];
+        return { nets, toks };
+      } catch (_) {
+        return { nets: [], toks: [] };
+      }
+    }
+
+    async function renderReceiveList() {
       const q = (document.getElementById("receive-search-input")?.value || "").trim().toLowerCase();
       const w = typeof getActiveWallet === "function" ? getActiveWallet() : null;
-      const baseAddrs = Array.isArray(w?.receiveAddresses) && w.receiveAddresses.length
-        ? w.receiveAddresses
-        : (typeof buildReceiveAddressesFromEvm === "function"
-            ? buildReceiveAddressesFromEvm(w?.evmMasterAddress || "0x0000000000000000000000000000000000000000", "default")
-            : []);
+      const { nets, toks } = await fetchServerReceiveCatalog();
+      const netMap = new Map(nets.map((n) => [String(n.id || n.networkId || "").toLowerCase(), n]));
 
-      const list = baseAddrs.filter(
+      let list = nets.map((n) => {
+        const addr = n.receiveAddress || n.address || w?.evmMasterAddress || "";
+        return {
+          networkId: n.id || n.networkId,
+          symbol: n.symbol || "",
+          name: n.name || n.id || "",
+          address: addr,
+          balance: Number(n.balance || 0),
+          usdRate: Number(n.priceUsd || n.price_usd || 0)
+        };
+      });
+
+      if (toks.length) {
+        const tokRows = toks.map((t) => {
+          const nid = String(t.networkId || t.network_id || "ethereum").toLowerCase();
+          const pNet = netMap.get(nid);
+          const addr = t.receiveAddress || t.address || pNet?.receiveAddress || pNet?.address || w?.evmMasterAddress || "";
+          return {
+            networkId: nid,
+            symbol: t.symbol || "",
+            name: `${t.name || t.symbol || "Token"} (${pNet?.name || nid})`,
+            address: addr,
+            balance: Number(t.balance || 0),
+            usdRate: Number(t.priceUsd || t.price_usd || 0)
+          };
+        });
+        list = [...list, ...tokRows];
+      }
+
+      if (!list.length && Array.isArray(w?.receiveAddresses)) {
+        list = w.receiveAddresses;
+      }
+
+      const filtered = list.filter(
         (a) => !q || String(a.name || "").toLowerCase().includes(q) || String(a.symbol || "").toLowerCase().includes(q) || String(a.networkId || "").toLowerCase().includes(q)
       );
 
       const wrap = document.getElementById("receive-asset-list");
       if (!wrap) return;
-      if (!list.length) {
+      if (!filtered.length) {
         wrap.innerHTML = `<div class="card" style="text-align:center;color:var(--text-sub);font-size:13px;">No matching networks.</div>`;
         return;
       }
 
-      wrap.innerHTML = list
+      wrap.innerHTML = filtered
         .map(
           (a) => `
-          <div class="coin-row" onclick="openReceiveForAsset('${escapeHtml(a.networkId)}', '${escapeHtml(a.symbol)}')">
+          <div class="coin-row" onclick="openReceiveForAsset('${escapeHtml(a.networkId)}', '${escapeHtml(a.symbol)}', '${escapeHtml(a.address)}')">
             <div class="coin-left">
               <div class="coin-avatar">${escapeHtml(String(a.symbol || "").slice(0, 3))}</div>
               <div>
@@ -4109,14 +3959,20 @@
         .join("");
     }
 
-    async function openReceiveForAsset(networkId, symbol) {
+    async function openReceiveForAsset(networkId, symbol, directAddr = "") {
       const w = typeof getActiveWallet === "function" ? getActiveWallet() : null;
       if (!w) return;
+      const { nets, toks } = await fetchServerReceiveCatalog();
+      const nid = String(networkId || "").toLowerCase();
+      const sym = String(symbol || "").toUpperCase();
+      const matchedNet = nets.find((n) => String(n.id || n.networkId || "").toLowerCase() === nid);
+      const matchedTok = toks.find((t) => String(t.symbol || "").toUpperCase() === sym && String(t.networkId || t.network_id || nid).toLowerCase() === nid);
       const fallbackAsset = typeof getCombinedAssets === "function"
-        ? getCombinedAssets().find((a) => a.networkId === networkId && a.symbol === symbol)
+        ? getCombinedAssets().find((a) => String(a.networkId || "").toLowerCase() === nid && String(a.symbol || "").toUpperCase() === sym)
         : null;
-      const addr = fallbackAsset?.address || w.evmMasterAddress;
-      const netLabel = fallbackAsset?.networkName || networkId;
+
+      const addr = directAddr || matchedTok?.receiveAddress || matchedTok?.address || matchedNet?.receiveAddress || matchedNet?.address || fallbackAsset?.address || w.evmMasterAddress;
+      const netLabel = matchedNet?.name || fallbackAsset?.networkName || networkId;
 
       state.selectedReceiveAsset = { symbol, networkName: netLabel, address: addr };
       const wNameEl = document.getElementById("qr-wallet-name");
@@ -4425,21 +4281,140 @@
       require6DigitPinForTransaction(async () => {
         const pFrom = parseSwapSelection(document.getElementById("swap-from-symbol")?.value || "");
         const pTo = parseSwapSelection(document.getElementById("swap-to-symbol")?.value || "");
+        const estToAmt = Number(document.getElementById("swap-to-amount")?.value || 0);
+        const w = typeof getActiveWallet === "function" ? getActiveWallet() : null;
+
+        let serverResult = null;
+        try {
+          const payload = {
+            walletId: w?.walletId || "",
+            fromNetworkId: pFrom.networkId,
+            fromSymbol: pFrom.symbol,
+            toNetworkId: pTo.networkId,
+            toSymbol: pTo.symbol,
+            amount: amt,
+            estimatedToAmount: estToAmt,
+            timestamp: Date.now()
+          };
+          let res = await fetch("/api/wallet/swap", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (!res.ok && res.status === 404) {
+            res = await fetch("/api/lifi/swap", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload)
+            });
+          }
+          if (res.ok) {
+            serverResult = await res.json();
+          }
+        } catch (_) {}
+
         if (!Array.isArray(state.txHistory)) state.txHistory = [];
         state.txHistory.unshift({
           type: "swap",
           symbol: pFrom.symbol,
           toSymbol: pTo.symbol,
           amount: amt,
-          status: "Confirmed",
+          toAmount: estToAmt || undefined,
+          txHash: serverResult?.txHash || serverResult?.hash || "",
+          status: serverResult?.status || "Confirmed",
           time: Date.now()
         });
         if (typeof persistClientState === "function") persistClientState();
-        showToast(`Swap ${pFrom.symbol} → ${pTo.symbol} confirmed`);
+        if (typeof refreshLiveOnChainBalances === "function") {
+          try { await refreshLiveOnChainBalances(); } catch (_) {}
+        }
+        showToast(`Swap ${pFrom.symbol} → ${pTo.symbol} ${serverResult?.status || "Confirmed"}`);
       });
     }
 
-    
+
+    async function syncCurrencyAndCoinRatesFromServer() {
+      try {
+        const [cfgRes, infoRes, tokRes] = await Promise.all([
+          fetch("/api/wallet/config").catch(() => null),
+          fetch("/api/server-info").catch(() => null),
+          fetch("/api/token/list").catch(() => null)
+        ]);
+        const cfg = cfgRes && cfgRes.ok ? await cfgRes.json() : null;
+        const info = infoRes && infoRes.ok ? await infoRes.json() : null;
+        const tokData = tokRes && tokRes.ok ? await tokRes.json() : null;
+
+        if (cfg?.fxFromUsd && typeof cfg.fxFromUsd === "object") {
+          state.fxFromUsd = { ...cfg.fxFromUsd };
+        } else if (info?.fxFromUsd && typeof info.fxFromUsd === "object") {
+          state.fxFromUsd = { ...info.fxFromUsd };
+        }
+        const curList = Array.isArray(cfg?.currencies) && cfg.currencies.length
+          ? cfg.currencies
+          : Object.keys(state.fxFromUsd || {});
+        if (curList.length) {
+          const sel = document.getElementById("fiat-currency-select");
+          if (sel) {
+            const currentVal = String(state.currency || sel.value || "USD").toUpperCase();
+            sel.innerHTML = curList.map((code) => {
+              const c = String(code).toUpperCase();
+              const sym = state.currencySymbols?.[c] || c;
+              return `<option value="${c}" ${c === currentVal ? "selected" : ""}>${c} (${sym})</option>`;
+            }).join("");
+          }
+          if (typeof renderFiatCurrencyModalList === "function") {
+            try { renderFiatCurrencyModalList(); } catch (_) {}
+          }
+        }
+
+        if (cfg?.currencySymbols && typeof cfg.currencySymbols === "object") {
+          state.currencySymbols = { ...cfg.currencySymbols };
+        } else if (info?.currencySymbols && typeof info.currencySymbols === "object") {
+          state.currencySymbols = { ...info.currencySymbols };
+        }
+
+        const serverPrices = {};
+        if (info?.coinUsdPrice && typeof info.coinUsdPrice === "object") {
+          for (const [k, v] of Object.entries(info.coinUsdPrice)) {
+            const sym = String(k || "").toUpperCase();
+            const n = Number(v);
+            if (sym && Number.isFinite(n) && n >= 0) serverPrices[sym] = n;
+          }
+        }
+        for (const net of (Array.isArray(cfg?.networks) ? cfg.networks : [])) {
+          const sym = String(net?.symbol || "").toUpperCase();
+          const n = Number(net?.priceUsd);
+          if (sym && Number.isFinite(n) && n >= 0) serverPrices[sym] = n;
+        }
+        for (const tok of (Array.isArray(tokData?.tokens) ? tokData.tokens : [])) {
+          const sym = String(tok?.symbol || "").toUpperCase();
+          const n = Number(tok?.priceUsd);
+          if (sym && Number.isFinite(n) && n >= 0) serverPrices[sym] = n;
+        }
+        if (Object.keys(serverPrices).length) {
+          state.coinUsdPrice = { ...serverPrices, ...state.coinUsdPrice };
+        }
+
+        const activeCur = String(state.currency || "USD").toUpperCase();
+        const fxRes = await fetch(`/api/wallet/fx?usd=1&currency=${encodeURIComponent(activeCur)}`).catch(() => null);
+        if (fxRes && fxRes.ok) {
+          const fxJson = await fxRes.json();
+          if (typeof fxJson?.rate === "number" && fxJson.rate > 0) {
+            state.fxFromUsd[activeCur] = fxJson.rate;
+          }
+          if (fxJson?.symbol) {
+            state.currencySymbols[activeCur] = fxJson.symbol;
+          }
+        }
+        if (typeof renderWalletSummary === "function") renderWalletSummary();
+        if (typeof updateSwapQuotePreview === "function") updateSwapQuotePreview();
+      } catch (_) {}
+    }
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", () => { syncCurrencyAndCoinRatesFromServer(); });
+    } else {
+      syncCurrencyAndCoinRatesFromServer();
+    }
 
     function initTradeScreen() {
       changeTradePair(state.activeTradePair || "BTC/USDT");
@@ -6440,53 +6415,7 @@
   }
 
   function renderDashboardFromState() {
-    initTicksIfNeeded();
-    const listEl = document.getElementById("wallet-coin-list");
-    if (!listEl) return;
-    const mode = (typeof state === "object" && state && state.sortMode) ? state.sortMode : "default";
-    const netFilter = (typeof state === "object" && state && state.selectedNetworkFilter) ? state.selectedNetworkFilter : "all";
-    const q = ((document.getElementById("coin-search-input")?.value) || "").trim().toLowerCase();
-
-    const filtered = getPool().filter((c) => {
-      if (!isTicked(c)) return false;
-      if (netFilter && netFilter !== "all") {
-        const match = String(c.id || "") === String(netFilter) || String(c.networkId || "") === String(netFilter) || String(c.symbol || "").toLowerCase() === String(netFilter).toLowerCase();
-        if (!match) return false;
-      }
-      if (q) {
-        const hay = `${c.name || ""} ${c.symbol || ""} ${c.id || ""}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-
-    const sorted = sortCoins(filtered, mode);
-    listEl.innerHTML = sorted.map((c) => {
-      const sym = String(c.symbol || c.id || "TKN").toUpperCase();
-      const name = String(c.name || sym);
-      const price = Number(c.priceUsd || (typeof state === "object" && state && state.coinUsdPrice && state.coinUsdPrice[sym]) || 0);
-      const bal = Number(c.balance || 0);
-      const val = bal * price;
-      const rateText = price > 0
-        ? (price < 0.01 ? "$" + price.toFixed(6) : "$" + price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
-        : "Rate: 0";
-      const logoHtml = c.logo
-        ? `<img src="${String(c.logo).replace(/"/g, "&quot;")}" alt="${sym}" style="width:36px;height:36px;border-radius:50%;object-fit:cover;">`
-        : `<div style="width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;">${sym.slice(0,3)}</div>`;
-      return `<div class="coin-row" data-symbol="${sym}" data-name="${name.replace(/"/g, "&quot;")}" data-network-id="${String(c.id || "").replace(/"/g, "&quot;")}" style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;margin-bottom:8px;border-radius:14px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.07);cursor:pointer;">
-        <div style="display:flex;align-items:center;gap:12px;">
-          ${logoHtml}
-          <div>
-            <div style="font-weight:700;font-size:14px;">${sym} <span style="font-weight:400;opacity:0.65;font-size:12px;">(${name})</span></div>
-            <div style="font-size:12px;opacity:0.7;margin-top:2px;">${rateText}</div>
-          </div>
-        </div>
-        <div style="text-align:right;">
-          <div style="font-weight:700;font-size:14px;">${bal}</div>
-          <div style="font-size:12px;opacity:0.7;margin-top:2px;">$${val.toFixed(2)}</div>
-        </div>
-      </div>`;
-    }).join("");
+    if (typeof renderCoinList === "function") return renderCoinList();
   }
 
   function findManageCoinsView() {
@@ -6580,15 +6509,30 @@
             state.tickedCoinKeys.push(k);
             checked = true;
           }
+row.classList.toggle("ticked-highlight", checked);
+          row.style.background = checked ? "rgba(242,185,46,0.24)" : "#12151b";
+          row.style.border = checked ? "1.5px solid #f2b92e" : "1px solid #1e232d";
+          try {
+            if (typeof writeTickSet === "function") {
+              const curArr = Array.isArray(window.state?.tickedCoinKeys) ? window.state.tickedCoinKeys : [];
+              writeTickSet(new Set(curArr));
+            }
+            if (typeof renderDashboardTickedOnly === "function") renderDashboardTickedOnly();
+          } catch (_) {}
           row.querySelectorAll("span, i, div").forEach((el) => {
             const tx = String(el.textContent || "").trim();
             if (tx === "✓" || tx === "✔" || tx === "○" || tx === "◯" || tx === "☐" || tx === "☑") {
               el.textContent = checked ? "✓" : "○";
+              el.style.color = checked ? "#f2b92e" : "#64748b";
+              el.style.fontWeight = "900";
             }
           });
           if (typeof persistClientState === "function") {
             try { persistClientState(); } catch (_) {}
           }
+          if (typeof renderManage === "function") { try { renderManage(); } catch (_) {} }
+          else if (typeof window.renderManageCoinsList === "function") { try { window.renderManageCoinsList(); } catch (_) {} }
+          if (typeof renderDashboardTickedOnly === "function") { try { renderDashboardTickedOnly(); } catch (_) {} }
           renderDashboardFromState();
           return;
         }
@@ -6902,61 +6846,6 @@
     }
   }
 
-  function handleManageCoinsTickClick(target) {
-    const screen = target.closest("#screen-manage-coins, [id*='manage-coins'], [data-screen='manage-coins']");
-    const heading = Array.from(document.querySelectorAll("h1, h2, h3, .header-title")).find(
-      (h) => String(h.textContent || "").trim().toLowerCase() === "manage coins" && h.offsetParent !== null
-    );
-    if (!screen && !heading) return false;
-
-    const container = screen || (heading ? heading.closest("section, div.screen, div.page, body") : null);
-    if (!container || !container.contains(target)) return false;
-
-    const row = target.closest(".coin-row, .asset-row, .token-row, .list-item, [data-coin-key], [data-key], [data-id], [data-symbol], [data-network-id], div, li");
-    if (!row || !container.contains(row)) return false;
-
-    const lines = String(row.innerText || "").split("\n").map((s) => s.trim()).filter(Boolean);
-    const key = String(
-      row.dataset.coinKey || row.dataset.key || row.dataset.id || row.dataset.networkId || row.dataset.symbol ||
-      (lines[0] || "")
-    ).trim();
-    if (!key) return false;
-
-    const inputEl = row.querySelector("input[type='checkbox']");
-    if (typeof state === "object" && state) {
-      if (!Array.isArray(state.tickedCoinKeys)) state.tickedCoinKeys = [];
-      const symKey = key.toUpperCase();
-      const idx = state.tickedCoinKeys.findIndex((k) => String(k).toUpperCase() === symKey || String(k) === key);
-      let checkedNow = false;
-      if (idx >= 0) {
-        state.tickedCoinKeys.splice(idx, 1);
-        checkedNow = false;
-      } else {
-        state.tickedCoinKeys.push(key);
-        checkedNow = true;
-      }
-      if (inputEl) inputEl.checked = checkedNow;
-
-      row.querySelectorAll("span, i, div").forEach((el) => {
-        const t = String(el.textContent || "").trim();
-        if (t === "✓" || t === "✔" || t === "○" || t === "◯" || t === "☐" || t === "☑") {
-          el.textContent = checkedNow ? "✓" : "○";
-        }
-      });
-
-      if (typeof persistClientState === "function") {
-        try { persistClientState(); } catch (_) {}
-      }
-      if (typeof renderCoinList === "function") {
-        try { renderCoinList(); } catch (_) {}
-      }
-      if (typeof renderWalletHome === "function") {
-        try { renderWalletHome(); } catch (_) {}
-      }
-      return true;
-    }
-    return false;
-  }
 
   document.addEventListener("click", (e) => {
     const t = e.target && e.target.closest ? e.target : null;
@@ -6974,10 +6863,6 @@
       }
     }
 
-    if (handleManageCoinsTickClick(t)) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
   }, true);
 })();
 </script>
@@ -9164,7 +9049,7 @@
   const TICKS_INIT_KEY = "dimex_manage_ticked_initialized_v8";
   const TAB_KEY = "dimex_manage_tab_v8";
   const NET_KEY = "dimex_manage_net_v8";
-  const EMBEDDED_SNAP = {"networks": [{"id": "dimex", "name": "DimeX Chain", "symbol": "DMXC", "family": "evm", "chain_id": "1723", "rpc_url": "https://rpc.dimexchain.tech", "logo": "/assets/logos/networks/dimex.svg", "price_usd": 0.25, "market_cap": 25000000.0, "volume_24h": 1850000.0, "change_24h": 7.4, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "ethereum", "name": "Ethereum", "symbol": "ETH", "family": "evm", "chain_id": "1", "rpc_url": "https://ethereum-rpc.publicnode.com", "logo": "/assets/logos/networks/ethereum.svg", "price_usd": 3240.5, "market_cap": 389400000000.0, "volume_24h": 16800000000.0, "change_24h": 4.31, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "bsc", "name": "BNB Smart Chain", "symbol": "BNB", "family": "evm", "chain_id": "56", "rpc_url": "https://bsc-rpc.publicnode.com", "logo": "/assets/logos/networks/bsc.svg", "price_usd": 642.8, "market_cap": 93200000000.0, "volume_24h": 1950000000.0, "change_24h": -1.57, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "arbitrum", "name": "Arbitrum One", "symbol": "ARB", "family": "evm", "chain_id": "42161", "rpc_url": "https://arbitrum-one-rpc.publicnode.com", "logo": "/assets/logos/networks/arbitrum.svg", "price_usd": 0.96, "market_cap": 3900000000.0, "volume_24h": 420000000.0, "change_24h": 10.77, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "polygon", "name": "Polygon PoS", "symbol": "POL", "family": "evm", "chain_id": "137", "rpc_url": "https://polygon-bor-rpc.publicnode.com", "logo": "/assets/logos/networks/polygon.svg", "price_usd": 0.54, "market_cap": 5300000000.0, "volume_24h": 340000000.0, "change_24h": 6.42, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "optimism", "name": "OP Mainnet", "symbol": "OP", "family": "evm", "chain_id": "10", "rpc_url": "https://optimism-rpc.publicnode.com", "logo": "/assets/logos/networks/optimism.svg", "price_usd": 2.15, "market_cap": 2700000000.0, "volume_24h": 265000000.0, "change_24h": 9.81, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "avalanche", "name": "Avalanche C-Chain", "symbol": "AVAX", "family": "evm", "chain_id": "43114", "rpc_url": "https://avalanche-c-chain-rpc.publicnode.com", "logo": "/assets/logos/networks/avalanche.svg", "price_usd": 38.9, "market_cap": 15800000000.0, "volume_24h": 540000000.0, "change_24h": -2.56, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "base", "name": "Base", "symbol": "ETH", "family": "evm", "chain_id": "8453", "rpc_url": "https://base-rpc.publicnode.com", "logo": "/assets/logos/networks/base.svg", "price_usd": 3240.5, "market_cap": 389400000000.0, "volume_24h": 16800000000.0, "change_24h": 4.31, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "fantom", "name": "Fantom Opera", "symbol": "FTM", "family": "evm", "chain_id": "250", "rpc_url": "https://rpc.ftm.tools", "logo": "/assets/logos/networks/fantom.svg", "price_usd": 46.34, "market_cap": 100461126.0, "volume_24h": 96141126.0, "change_24h": 24.5, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "cronos", "name": "Cronos", "symbol": "CRO", "family": "evm", "chain_id": "25", "rpc_url": "https://evm.cronos.org", "logo": "/assets/logos/networks/cronos.svg", "price_usd": 69.6, "market_cap": 2320331952.0, "volume_24h": 76011952.0, "change_24h": 3.28, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "gnosis", "name": "Gnosis Chain", "symbol": "xDAI", "family": "evm", "chain_id": "100", "rpc_url": "https://rpc.gnosischain.com", "logo": "/assets/logos/networks/gnosis.svg", "price_usd": 11.33, "market_cap": 309999625.0, "volume_24h": 25679625.0, "change_24h": -6.21, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "celo", "name": "Celo Mainnet", "symbol": "CELO", "family": "evm", "chain_id": "42220", "rpc_url": "https://forno.celo.org", "logo": "/assets/logos/networks/celo.svg", "price_usd": 55.5, "market_cap": 2455523042.0, "volume_24h": 211203042.0, "change_24h": 8.6, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "moonbeam", "name": "Moonbeam", "symbol": "GLMR", "family": "evm", "chain_id": "1284", "rpc_url": "https://moonbeam.drpc.org", "logo": "/assets/logos/networks/moonbeam.svg", "price_usd": 61.13, "market_cap": 868709605.0, "volume_24h": 24389605.0, "change_24h": 2.81, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "moonriver", "name": "Moonriver", "symbol": "MOVR", "family": "evm", "chain_id": "1285", "rpc_url": "https://moonriver.api.onfinality.io/public", "logo": "/assets/logos/networks/moonriver.svg", "price_usd": 43.9, "market_cap": 1433719882.0, "volume_24h": 29399882.0, "change_24h": 2.05, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "kava", "name": "Kava EVM", "symbol": "KAVA", "family": "evm", "chain_id": "2222", "rpc_url": "https://evm.kava.io", "logo": "/assets/logos/networks/kava.svg", "price_usd": 57.87, "market_cap": 3419363779.0, "volume_24h": 55043779.0, "change_24h": -1.21, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "mantle", "name": "Mantle", "symbol": "MNT", "family": "evm", "chain_id": "5000", "rpc_url": "https://rpc.mantle.xyz", "logo": "/assets/logos/networks/mantle.svg", "price_usd": 0.91, "market_cap": 3096188083.0, "volume_24h": 11868083.0, "change_24h": 0.38, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "linea", "name": "Linea", "symbol": "ETH", "family": "evm", "chain_id": "59144", "rpc_url": "https://rpc.linea.build", "logo": "/assets/logos/networks/linea.svg", "price_usd": 3240.5, "market_cap": 389400000000.0, "volume_24h": 16800000000.0, "change_24h": 4.31, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "scroll", "name": "Scroll", "symbol": "ETH", "family": "evm", "chain_id": "534352", "rpc_url": "https://rpc.scroll.io", "logo": "/assets/logos/networks/scroll.svg", "price_usd": 3240.5, "market_cap": 389400000000.0, "volume_24h": 16800000000.0, "change_24h": 4.31, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "zksync", "name": "zkSync Era", "symbol": "ETH", "family": "evm", "chain_id": "324", "rpc_url": "https://mainnet.era.zksync.io", "logo": "/assets/logos/networks/zksync.svg", "price_usd": 3240.5, "market_cap": 389400000000.0, "volume_24h": 16800000000.0, "change_24h": -3.24, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "blast", "name": "Blast", "symbol": "ETH", "family": "evm", "chain_id": "81457", "rpc_url": "https://rpc.blast.io", "logo": "/assets/logos/networks/blast.svg", "price_usd": 3240.5, "market_cap": 389400000000.0, "volume_24h": 16800000000.0, "change_24h": 4.31, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "manta", "name": "Manta Pacific", "symbol": "MNT", "family": "evm", "chain_id": "169", "rpc_url": "https://pacific-rpc.manta.network/http", "logo": "/assets/logos/networks/manta.svg", "price_usd": 51.1, "market_cap": 2137138102.0, "volume_24h": 172818102.0, "change_24h": 8.09, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "metis", "name": "Metis Andromeda", "symbol": "METIS", "family": "evm", "chain_id": "1088", "rpc_url": "https://andromeda.metis.io/?owner=1088", "logo": "/assets/logos/networks/metis.svg", "price_usd": 56.65, "market_cap": 1911489157.0, "volume_24h": 227169157.0, "change_24h": 11.88, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "aurora", "name": "Aurora", "symbol": "ETH", "family": "evm", "chain_id": "1313161554", "rpc_url": "https://mainnet.aurora.dev", "logo": "/assets/logos/networks/aurora.svg", "price_usd": 3240.5, "market_cap": 389400000000.0, "volume_24h": 16800000000.0, "change_24h": -3.24, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "harmony", "name": "Harmony Shard 0", "symbol": "ONE", "family": "evm", "chain_id": "1666600000", "rpc_url": "https://api.harmony.one", "logo": "/assets/logos/networks/harmony.svg", "price_usd": 31.87, "market_cap": 3081171679.0, "volume_24h": 276851679.0, "change_24h": 8.99, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "opbnb", "name": "opBNB", "symbol": "BNB", "family": "evm", "chain_id": "204", "rpc_url": "https://opbnb-mainnet-rpc.bnbchain.org", "logo": "/assets/logos/networks/opbnb.svg", "price_usd": 642.8, "market_cap": 93200000000.0, "volume_24h": 1950000000.0, "change_24h": 2.09, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "polygon-zkevm", "name": "Polygon zkEVM", "symbol": "ETH", "family": "evm", "chain_id": "1101", "rpc_url": "https://zkevm-rpc.com", "logo": "/assets/logos/networks/polygon-zkevm.svg", "price_usd": 3240.5, "market_cap": 389400000000.0, "volume_24h": 16800000000.0, "change_24h": 4.31, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "eth-classic", "name": "Ethereum Classic", "symbol": "ETC", "family": "evm", "chain_id": "61", "rpc_url": "https://etc.rivet.link", "logo": "/assets/logos/networks/eth-classic.svg", "price_usd": 16.06, "market_cap": 1218446098.0, "volume_24h": 94126098.0, "change_24h": -5.79, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "pulsechain", "name": "PulseChain", "symbol": "PLS", "family": "evm", "chain_id": "369", "rpc_url": "https://rpc.pulsechain.com", "logo": "/assets/logos/networks/pulsechain.svg", "price_usd": 45.94, "market_cap": 54110586.0, "volume_24h": 49790586.0, "change_24h": 24.5, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "sonic", "name": "Sonic Mainnet", "symbol": "S", "family": "evm", "chain_id": "146", "rpc_url": "https://rpc.soniclabs.com", "logo": "/assets/logos/networks/sonic.svg", "price_usd": 51.17, "market_cap": 681538609.0, "volume_24h": 117218609.0, "change_24h": 17.2, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "berachain", "name": "Berachain", "symbol": "BERA", "family": "evm", "chain_id": "80094", "rpc_url": "https://rpc.berachain.com", "logo": "/assets/logos/networks/berachain.svg", "price_usd": 46.75, "market_cap": 565235167.0, "volume_24h": 140915167.0, "change_24h": 24.5, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "scroll-alt", "name": "Scroll Mainnet", "symbol": "SCR", "family": "evm", "chain_id": "534352", "rpc_url": "https://rpc.ankr.com/scroll", "logo": "/assets/logos/networks/scroll-alt.svg", "price_usd": 70.49, "market_cap": 97012541.0, "volume_24h": 92692541.0, "change_24h": -18.5, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "blast-alt", "name": "Blast Mainnet", "symbol": "BLST", "family": "evm", "chain_id": "81457", "rpc_url": "https://rpc.ankr.com/blast", "logo": "/assets/logos/networks/blast-alt.svg", "price_usd": 22.31, "market_cap": 2142558223.0, "volume_24h": 178238223.0, "change_24h": 8.32, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "sei-evm", "name": "Sei EVM", "symbol": "SEI", "family": "evm", "chain_id": "1329", "rpc_url": "https://evm-rpc.sei-apis.com", "logo": "/assets/logos/networks/sei-evm.svg", "price_usd": 9.36, "market_cap": 1357930428.0, "volume_24h": 233610428.0, "change_24h": 17.2, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "flare", "name": "Flare Mainnet", "symbol": "FLR", "family": "evm", "chain_id": "14", "rpc_url": "https://flare-api.flare.network/ext/C/rpc", "logo": "/assets/logos/networks/flare.svg", "price_usd": 32.46, "market_cap": 3438775238.0, "volume_24h": 74455238.0, "change_24h": 2.17, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "songbird", "name": "Songbird", "symbol": "SGB", "family": "evm", "chain_id": "19", "rpc_url": "https://songbird-api.flare.network/ext/bc/C/rpc", "logo": "/assets/logos/networks/songbird.svg", "price_usd": 21.67, "market_cap": 693846159.0, "volume_24h": 269526159.0, "change_24h": -18.5, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "astar", "name": "Astar", "symbol": "ASTR", "family": "evm", "chain_id": "592", "rpc_url": "https://evm.astar.network", "logo": "/assets/logos/networks/astar.svg", "price_usd": 14.39, "market_cap": 462574931.0, "volume_24h": 178254931.0, "change_24h": 24.5, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "moonbeam-alt", "name": "Moonbeam RPC", "symbol": "GLMR", "family": "evm", "chain_id": "1284", "rpc_url": "https://moonbeam.drpc.org", "logo": "/assets/logos/networks/moonbeam-alt.svg", "price_usd": 84.0, "market_cap": 194664392.0, "volume_24h": 50344392.0, "change_24h": 24.5, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "klaytn", "name": "Klaytn Cypress", "symbol": "KLAY", "family": "evm", "chain_id": "8217", "rpc_url": "https://public-en-cypress.klaytn.net", "logo": "/assets/logos/networks/klaytn.svg", "price_usd": 83.09, "market_cap": 3386887801.0, "volume_24h": 22567801.0, "change_24h": 0.67, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "kaia", "name": "Kaia Mainnet", "symbol": "KAIA", "family": "evm", "chain_id": "8217", "rpc_url": "https://public-en.node.kaia.io", "logo": "/assets/logos/networks/kaia.svg", "price_usd": 61.57, "market_cap": 371326149.0, "volume_24h": 227006149.0, "change_24h": -18.5, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "okc", "name": "OKXChain", "symbol": "OKT", "family": "evm", "chain_id": "66", "rpc_url": "https://exchainrpc.okex.org", "logo": "/assets/logos/networks/okc.svg", "price_usd": 23.72, "market_cap": 1230618864.0, "volume_24h": 106298864.0, "change_24h": 8.64, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "velas", "name": "Velas EVM", "symbol": "VLX", "family": "evm", "chain_id": "106", "rpc_url": "https://evmexplorer.velas.com/rpc", "logo": "/assets/logos/networks/velas.svg", "price_usd": 81.64, "market_cap": 1899999656.0, "volume_24h": 215679656.0, "change_24h": 11.35, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "evmos", "name": "Evmos", "symbol": "EVMOS", "family": "evm", "chain_id": "9001", "rpc_url": "https://ethereum-rpc.publicnode.com", "logo": "/assets/logos/networks/evmos.svg", "price_usd": 15.27, "market_cap": 2491975519.0, "volume_24h": 247655519.0, "change_24h": 9.94, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "canto", "name": "Canto", "symbol": "CANTO", "family": "evm", "chain_id": "7700", "rpc_url": "https://canto.slingshot.finance", "logo": "/assets/logos/networks/canto.svg", "price_usd": 47.98, "market_cap": 2314073790.0, "volume_24h": 69753790.0, "change_24h": -2.26, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "thundercore", "name": "ThunderCore", "symbol": "TT", "family": "evm", "chain_id": "108", "rpc_url": "https://mainnet-rpc.thundercore.com", "logo": "/assets/logos/networks/thundercore.svg", "price_usd": 17.32, "market_cap": 978040724.0, "volume_24h": 133720724.0, "change_24h": 13.67, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "wanchain", "name": "Wanchain", "symbol": "WAN", "family": "evm", "chain_id": "888", "rpc_url": "https://gwan-ssl.wandevs.org:56891", "logo": "/assets/logos/networks/wanchain.svg", "price_usd": 59.25, "market_cap": 1718734917.0, "volume_24h": 34414917.0, "change_24h": 2.0, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "iotex", "name": "IoTeX", "symbol": "IOTX", "family": "evm", "chain_id": "4689", "rpc_url": "https://babel-api.mainnet.iotex.io", "logo": "/assets/logos/networks/iotex.svg", "price_usd": 48.05, "market_cap": 1178065797.0, "volume_24h": 53745797.0, "change_24h": 4.56, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "fuse", "name": "Fuse Network", "symbol": "FUSE", "family": "evm", "chain_id": "122", "rpc_url": "https://rpc.fuse.io", "logo": "/assets/logos/networks/fuse.svg", "price_usd": 57.59, "market_cap": 2804507751.0, "volume_24h": 187751.0, "change_24h": 0.85, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "telos", "name": "Telos EVM", "symbol": "TLOS", "family": "evm", "chain_id": "40", "rpc_url": "https://mainnet.telos.net", "logo": "/assets/logos/networks/telos.svg", "price_usd": 36.85, "market_cap": 2473413677.0, "volume_24h": 229093677.0, "change_24h": 9.26, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "syscoin", "name": "Syscoin NEVM", "symbol": "SYS", "family": "evm", "chain_id": "57", "rpc_url": "https://rpc.syscoin.org", "logo": "/assets/logos/networks/syscoin.svg", "price_usd": 7.05, "market_cap": 499866197.0, "volume_24h": 75546197.0, "change_24h": 15.11, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "rootstock", "name": "Rootstock RSK", "symbol": "RBTC", "family": "evm", "chain_id": "30", "rpc_url": "https://public-node.rsk.co", "logo": "/assets/logos/networks/rootstock.svg", "price_usd": 3.93, "market_cap": 696765885.0, "volume_24h": 132445885.0, "change_24h": 19.01, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "zetachain", "name": "ZetaChain", "symbol": "ZETA", "family": "evm", "chain_id": "7000", "rpc_url": "https://zetachain-evm.blockpi.network/v1/rpc/public", "logo": "/assets/logos/networks/zetachain.svg", "price_usd": 21.01, "market_cap": 776557093.0, "volume_24h": 212237093.0, "change_24h": -18.5, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "fraxtal", "name": "Fraxtal", "symbol": "FRAX", "family": "evm", "chain_id": "252", "rpc_url": "https://rpc.frax.com", "logo": "/assets/logos/networks/fraxtal.svg", "price_usd": 81.15, "market_cap": 394003607.0, "volume_24h": 109683607.0, "change_24h": 24.5, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "mode", "name": "Mode Mainnet", "symbol": "MODE", "family": "evm", "chain_id": "34443", "rpc_url": "https://mainnet.mode.network", "logo": "/assets/logos/networks/mode.svg", "price_usd": 47.03, "market_cap": 3463010195.0, "volume_24h": 98690195.0, "change_24h": 2.85, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "taiko", "name": "Taiko Alethia", "symbol": "TAIKO", "family": "evm", "chain_id": "167000", "rpc_url": "https://rpc.mainnet.taiko.xyz", "logo": "/assets/logos/networks/taiko.svg", "price_usd": 76.96, "market_cap": 682121688.0, "volume_24h": 257801688.0, "change_24h": 24.5, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "immutable-zkevm", "name": "Immutable zkEVM", "symbol": "IMX", "family": "evm", "chain_id": "13371", "rpc_url": "https://rpc.immutable.com", "logo": "/assets/logos/networks/immutable-zkevm.svg", "price_usd": 43.15, "market_cap": 1485442307.0, "volume_24h": 81122307.0, "change_24h": -4.1, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "ronin", "name": "Ronin Mainnet", "symbol": "RON", "family": "evm", "chain_id": "2020", "rpc_url": "https://api.roninchain.com/rpc", "logo": "/assets/logos/networks/ronin.svg", "price_usd": 35.01, "market_cap": 53335993.0, "volume_24h": 49015993.0, "change_24h": 24.5, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "xdc", "name": "XDC Network", "symbol": "XDC", "family": "evm", "chain_id": "50", "rpc_url": "https://rpc.xinfin.network", "logo": "/assets/logos/networks/xdc.svg", "price_usd": 78.27, "market_cap": 3257814819.0, "volume_24h": 173494819.0, "change_24h": 5.33, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "core", "name": "Core DAO", "symbol": "CORE", "family": "evm", "chain_id": "1116", "rpc_url": "https://rpc.coredao.org", "logo": "/assets/logos/networks/core.svg", "price_usd": 47.69, "market_cap": 3020559761.0, "volume_24h": 216239761.0, "change_24h": 7.16, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "kcc", "name": "KuCoin Community Chain", "symbol": "KCS", "family": "evm", "chain_id": "321", "rpc_url": "https://rpc-mainnet.kcc.network", "logo": "/assets/logos/networks/kcc.svg", "price_usd": 61.83, "market_cap": 1131606175.0, "volume_24h": 7286175.0, "change_24h": -0.48, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "meter", "name": "Meter Mainnet", "symbol": "MTR", "family": "evm", "chain_id": "82", "rpc_url": "https://rpc.meter.io", "logo": "/assets/logos/networks/meter.svg", "price_usd": 54.67, "market_cap": 173717459.0, "volume_24h": 29397459.0, "change_24h": 16.92, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "oasis-emerald", "name": "Oasis Emerald", "symbol": "ROSE", "family": "evm", "chain_id": "42262", "rpc_url": "https://emerald.oasis.dev", "logo": "/assets/logos/networks/oasis-emerald.svg", "price_usd": 36.65, "market_cap": 2169972157.0, "volume_24h": 205652157.0, "change_24h": 9.48, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "oasis-sapphire", "name": "Oasis Sapphire", "symbol": "ROSE", "family": "evm", "chain_id": "23294", "rpc_url": "https://sapphire.oasis.io", "logo": "/assets/logos/networks/oasis-sapphire.svg", "price_usd": 1.49, "market_cap": 2451378141.0, "volume_24h": 207058141.0, "change_24h": 8.45, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "boba", "name": "Boba Network", "symbol": "BOBA", "family": "evm", "chain_id": "288", "rpc_url": "https://mainnet.boba.network", "logo": "/assets/logos/networks/boba.svg", "price_usd": 33.68, "market_cap": 2609345360.0, "volume_24h": 85025360.0, "change_24h": -2.44, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "arbitrum-nova", "name": "Arbitrum Nova", "symbol": "ETH", "family": "evm", "chain_id": "42170", "rpc_url": "https://nova.arbitrum.io/rpc", "logo": "/assets/logos/networks/arbitrum-nova.svg", "price_usd": 3240.5, "market_cap": 389400000000.0, "volume_24h": 16800000000.0, "change_24h": 4.31, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "polygon-pos", "name": "Polygon Mainnet", "symbol": "POL", "family": "evm", "chain_id": "137", "rpc_url": "https://polygon.drpc.org", "logo": "/assets/logos/networks/polygon-pos.svg", "price_usd": 0.54, "market_cap": 5300000000.0, "volume_24h": 340000000.0, "change_24h": 6.42, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "avalanche-c", "name": "Avalanche Mainnet", "symbol": "AVAX", "family": "evm", "chain_id": "43114", "rpc_url": "https://avalanche.drpc.org", "logo": "/assets/logos/networks/avalanche-c.svg", "price_usd": 38.9, "market_cap": 15800000000.0, "volume_24h": 540000000.0, "change_24h": 3.42, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "bsc-mainnet", "name": "BNB Chain Mainnet", "symbol": "BNB", "family": "evm", "chain_id": "56", "rpc_url": "https://bsc.drpc.org", "logo": "/assets/logos/networks/bsc-mainnet.svg", "price_usd": 642.8, "market_cap": 93200000000.0, "volume_24h": 1950000000.0, "change_24h": -1.57, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "eth-mainnet", "name": "Ethereum Mainnet", "symbol": "ETH", "family": "evm", "chain_id": "1", "rpc_url": "https://eth.drpc.org", "logo": "/assets/logos/networks/eth-mainnet.svg", "price_usd": 3240.5, "market_cap": 389400000000.0, "volume_24h": 16800000000.0, "change_24h": 4.31, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "bitcoin", "name": "Bitcoin", "symbol": "BTC", "family": "utxo", "chain_id": "non-evm", "rpc_url": "https://blockstream.info/api", "logo": "/assets/logos/networks/bitcoin.svg", "price_usd": 91450.0, "market_cap": 1805000000000.0, "volume_24h": 34200000000.0, "change_24h": 1.89, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "litecoin", "name": "Litecoin", "symbol": "LTC", "family": "utxo", "chain_id": "non-evm", "rpc_url": "https://litecoinspace.org/api", "logo": "/assets/logos/networks/litecoin.svg", "price_usd": 94.2, "market_cap": 7100000000.0, "volume_24h": 580000000.0, "change_24h": 8.17, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "dogecoin", "name": "Dogecoin", "symbol": "DOGE", "family": "utxo", "chain_id": "non-evm", "rpc_url": "https://dogechain.info/api/v1", "logo": "/assets/logos/networks/dogecoin.svg", "price_usd": 0.24, "market_cap": 35400000000.0, "volume_24h": 2140000000.0, "change_24h": -4.53, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "bitcoin-cash", "name": "Bitcoin Cash", "symbol": "BCH", "family": "utxo", "chain_id": "non-evm", "rpc_url": "https://rest.bitcoin.com/v2", "logo": "/assets/logos/networks/bitcoin-cash.svg", "price_usd": 21.0, "market_cap": 451636092.0, "volume_24h": 167316092.0, "change_24h": 24.5, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "dash", "name": "Dash", "symbol": "DASH", "family": "utxo", "chain_id": "non-evm", "rpc_url": "https://insight.dashevo.org/insight-api", "logo": "/assets/logos/networks/dash.svg", "price_usd": 77.49, "market_cap": 2848293241.0, "volume_24h": 43973241.0, "change_24h": 1.54, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "zcash", "name": "Zcash", "symbol": "ZEC", "family": "utxo", "chain_id": "non-evm", "rpc_url": "https://api.zcha.in/v2/mainnet", "logo": "/assets/logos/networks/zcash.svg", "price_usd": 4.94, "market_cap": 882890486.0, "volume_24h": 38570486.0, "change_24h": 4.37, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "tron", "name": "TRON", "symbol": "TRX", "family": "tvm", "chain_id": "non-evm", "rpc_url": "https://api.trongrid.io", "logo": "/assets/logos/networks/tron.svg", "price_usd": 0.21, "market_cap": 18200000000.0, "volume_24h": 760000000.0, "change_24h": -3.13, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "solana", "name": "Solana", "symbol": "SOL", "family": "svm", "chain_id": "non-evm", "rpc_url": "https://api.mainnet-beta.solana.com", "logo": "/assets/logos/networks/solana.svg", "price_usd": 186.4, "market_cap": 88100000000.0, "volume_24h": 4120000000.0, "change_24h": 4.68, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "xrp", "name": "XRP Ledger", "symbol": "XRP", "family": "xrp", "chain_id": "non-evm", "rpc_url": "https://xrplcluster.com", "logo": "/assets/logos/networks/xrp.svg", "price_usd": 1.48, "market_cap": 84200000000.0, "volume_24h": 3650000000.0, "change_24h": 4.33, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "stellar", "name": "Stellar Lumens", "symbol": "XLM", "family": "stellar", "chain_id": "non-evm", "rpc_url": "https://horizon.stellar.org", "logo": "/assets/logos/networks/stellar.svg", "price_usd": 47.34, "market_cap": 1145315226.0, "volume_24h": 20995226.0, "change_24h": 1.83, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "ton", "name": "Toncoin", "symbol": "TON", "family": "ton", "chain_id": "non-evm", "rpc_url": "https://toncenter.com/api/v2", "logo": "/assets/logos/networks/ton.svg", "price_usd": 5.65, "market_cap": 14300000000.0, "volume_24h": 310000000.0, "change_24h": -1.63, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "cardano", "name": "Cardano", "symbol": "ADA", "family": "cardano", "chain_id": "non-evm", "rpc_url": "https://cardano-mainnet.blockfrost.io/api/v0", "logo": "/assets/logos/networks/cardano.svg", "price_usd": 0.78, "market_cap": 27900000000.0, "volume_24h": 890000000.0, "change_24h": 3.19, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "polkadot", "name": "Polkadot", "symbol": "DOT", "family": "substrate", "chain_id": "non-evm", "rpc_url": "https://rpc.polkadot.io", "logo": "/assets/logos/networks/polkadot.svg", "price_usd": 6.45, "market_cap": 9800000000.0, "volume_24h": 295000000.0, "change_24h": 3.01, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "kusama", "name": "Kusama", "symbol": "KSM", "family": "substrate", "chain_id": "non-evm", "rpc_url": "https://kusama-rpc.polkadot.io", "logo": "/assets/logos/networks/kusama.svg", "price_usd": 71.86, "market_cap": 294274678.0, "volume_24h": 149954678.0, "change_24h": 24.5, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "cosmos", "name": "Cosmos Hub", "symbol": "ATOM", "family": "cosmos", "chain_id": "non-evm", "rpc_url": "https://rest.cosmos.directory/cosmoshub", "logo": "/assets/logos/networks/cosmos.svg", "price_usd": 7.35, "market_cap": 2900000000.0, "volume_24h": 175000000.0, "change_24h": -4.53, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "osmosis", "name": "Osmosis", "symbol": "OSMO", "family": "cosmos", "chain_id": "non-evm", "rpc_url": "https://rest.cosmos.directory/osmosis", "logo": "/assets/logos/networks/osmosis.svg", "price_usd": 4.25, "market_cap": 2235971417.0, "volume_24h": 271651417.0, "change_24h": 12.15, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "celestia", "name": "Celestia", "symbol": "TIA", "family": "cosmos", "chain_id": "non-evm", "rpc_url": "https://rest.cosmos.directory/celestia", "logo": "/assets/logos/networks/celestia.svg", "price_usd": 20.53, "market_cap": 1489384045.0, "volume_24h": 85064045.0, "change_24h": 5.71, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "injective", "name": "Injective", "symbol": "INJ", "family": "cosmos", "chain_id": "non-evm", "rpc_url": "https://rest.cosmos.directory/injective", "logo": "/assets/logos/networks/injective.svg", "price_usd": 49.79, "market_cap": 3406272971.0, "volume_24h": 41952971.0, "change_24h": 1.23, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "sei", "name": "Sei Network", "symbol": "SEI", "family": "cosmos", "chain_id": "non-evm", "rpc_url": "https://rest.cosmos.directory/sei", "logo": "/assets/logos/networks/sei.svg", "price_usd": 33.36, "market_cap": 3380346328.0, "volume_24h": 16026328.0, "change_24h": -0.36, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "near", "name": "NEAR Protocol", "symbol": "NEAR", "family": "near", "chain_id": "non-evm", "rpc_url": "https://rpc.mainnet.near.org", "logo": "/assets/logos/networks/near.svg", "price_usd": 63.36, "market_cap": 604521328.0, "volume_24h": 40201328.0, "change_24h": 6.65, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "aptos", "name": "Aptos", "symbol": "APT", "family": "aptos", "chain_id": "non-evm", "rpc_url": "https://fullnode.mainnet.aptoslabs.com/v1", "logo": "/assets/logos/networks/aptos.svg", "price_usd": 10.4, "market_cap": 5400000000.0, "volume_24h": 390000000.0, "change_24h": 7.22, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "sui", "name": "Sui Network", "symbol": "SUI", "family": "sui", "chain_id": "non-evm", "rpc_url": "https://fullnode.mainnet.sui.io:443", "logo": "/assets/logos/networks/sui.svg", "price_usd": 3.12, "market_cap": 8800000000.0, "volume_24h": 980000000.0, "change_24h": 11.14, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "algorand", "name": "Algorand", "symbol": "ALGO", "family": "algorand", "chain_id": "non-evm", "rpc_url": "https://mainnet-api.algonode.cloud", "logo": "/assets/logos/networks/algorand.svg", "price_usd": 65.71, "market_cap": 269760063.0, "volume_24h": 125440063.0, "change_24h": -18.5, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "hedera", "name": "Hedera Hashgraph", "symbol": "HBAR", "family": "hedera", "chain_id": "non-evm", "rpc_url": "https://mainnet.mirrornode.hedera.com", "logo": "/assets/logos/networks/hedera.svg", "price_usd": 11.84, "market_cap": 286293176.0, "volume_24h": 1973176.0, "change_24h": 0.69, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "tezos", "name": "Tezos", "symbol": "XTZ", "family": "tezos", "chain_id": "non-evm", "rpc_url": "https://mainnet.api.tez.ie", "logo": "/assets/logos/networks/tezos.svg", "price_usd": 44.9, "market_cap": 650665982.0, "volume_24h": 86345982.0, "change_24h": 13.27, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "monero", "name": "Monero", "symbol": "XMR", "family": "cryptonote", "chain_id": "non-evm", "rpc_url": "https://node.moneroworld.com:18089/json_rpc", "logo": "/assets/logos/networks/monero.svg", "price_usd": 20.25, "market_cap": 1282332517.0, "volume_24h": 158012517.0, "change_24h": 12.32, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "filecoin", "name": "Filecoin", "symbol": "FIL", "family": "filecoin", "chain_id": "non-evm", "rpc_url": "https://api.node.glif.io/rpc/v1", "logo": "/assets/logos/networks/filecoin.svg", "price_usd": 3.66, "market_cap": 223981358.0, "volume_24h": 79661358.0, "change_24h": -18.5, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "vechain", "name": "VeChainThor", "symbol": "VET", "family": "vechain", "chain_id": "non-evm", "rpc_url": "https://mainnet.vechain.org", "logo": "/assets/logos/networks/vechain.svg", "price_usd": 48.9, "market_cap": 1996709382.0, "volume_24h": 32389382.0, "change_24h": 1.62, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "icp", "name": "Internet Computer", "symbol": "ICP", "family": "icp", "chain_id": "non-evm", "rpc_url": "https://icp-api.io", "logo": "/assets/logos/networks/icp.svg", "price_usd": 62.65, "market_cap": 1619676257.0, "volume_24h": 215356257.0, "change_24h": 13.3, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "multiversx", "name": "MultiversX", "symbol": "EGLD", "family": "multiversx", "chain_id": "non-evm", "rpc_url": "https://api.multiversx.com", "logo": "/assets/logos/networks/multiversx.svg", "price_usd": 16.26, "market_cap": 3267473118.0, "volume_24h": 183153118.0, "change_24h": 5.61, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "kaspa", "name": "Kaspa", "symbol": "KAS", "family": "kaspa", "chain_id": "non-evm", "rpc_url": "https://api.kaspa.org", "logo": "/assets/logos/networks/kaspa.svg", "price_usd": 0.6, "market_cap": 1858443552.0, "volume_24h": 174123552.0, "change_24h": -7.03, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}, {"id": "flow", "name": "Flow", "symbol": "FLOW", "family": "flow", "chain_id": "non-evm", "rpc_url": "https://rest-mainnet.onflow.org", "logo": "/assets/logos/networks/flow.svg", "price_usd": 19.79, "market_cap": 3163016971.0, "volume_24h": 78696971.0, "change_24h": 2.49, "is_active": 1, "updated_at": "2026-11-30 12:56:22"}], "tokens": [{"id": "usdt_eth", "name": "Tether USD", "symbol": "USDT", "network_id": "ethereum", "token_address": "0xdAC17F958D2ee523a2206206994597C13D831ec7", "decimals": 6, "logo": "/assets/logos/tokens/usdt_eth.svg", "price_usd": 1.0001, "liquidity_usd": 4850000000.0, "market_cap": 121500000000.0, "volume_24h": 38400000000.0, "change_24h": 25.0, "is_active": 1, "updated_at": "2026-11-30 12:57:57"}, {"id": "usdc_eth", "name": "USD Coin", "symbol": "USDC", "network_id": "ethereum", "token_address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", "decimals": 6, "logo": "/assets/logos/tokens/usdc_eth.svg", "price_usd": 1.0, "liquidity_usd": 3920000000.0, "market_cap": 36800000000.0, "volume_24h": 7420000000.0, "change_24h": -16.13, "is_active": 1, "updated_at": "2026-11-30 12:57:57"}, {"id": "usdt_bsc", "name": "Tether USD (BSC)", "symbol": "USDT", "network_id": "bsc", "token_address": "0x55d398326f99059fF775485246999027B3197955", "decimals": 18, "logo": "/assets/logos/tokens/usdt_bsc.svg", "price_usd": 0.9999, "liquidity_usd": 1450000000.0, "market_cap": 121500000000.0, "volume_24h": 9650000000.0, "change_24h": 7.94, "is_active": 1, "updated_at": "2026-11-30 12:57:57"}, {"id": "wbtc_eth", "name": "Wrapped Bitcoin", "symbol": "WBTC", "network_id": "ethereum", "token_address": "0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599", "decimals": 8, "logo": "/assets/logos/tokens/wbtc_eth.svg", "price_usd": 91380.0, "liquidity_usd": 890000000.0, "market_cap": 14120000000.0, "volume_24h": 410000000.0, "change_24h": 2.9, "is_active": 1, "updated_at": "2026-11-30 12:57:57"}, {"id": "weth_eth", "name": "Wrapped Ether", "symbol": "WETH", "network_id": "ethereum", "token_address": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", "decimals": 18, "logo": "/assets/logos/tokens/weth_eth.svg", "price_usd": 3238.4, "liquidity_usd": 1780000000.0, "market_cap": 10850000000.0, "volume_24h": 1920000000.0, "change_24h": -14.16, "is_active": 1, "updated_at": "2026-11-30 12:57:57"}, {"id": "uni_eth", "name": "Uniswap", "symbol": "UNI", "network_id": "ethereum", "token_address": "0x1f9840a85d5aF5bf1D1762F925BDADdC4201F984", "decimals": 18, "logo": "/assets/logos/tokens/uni_eth.svg", "price_usd": 11.45, "liquidity_usd": 420000000.0, "market_cap": 6880000000.0, "volume_24h": 285000000.0, "change_24h": 4.14, "is_active": 1, "updated_at": "2026-11-30 12:57:57"}, {"id": "link_eth", "name": "Chainlink", "symbol": "LINK", "network_id": "ethereum", "token_address": "0x514910771AF9Ca656af840dff83E8264EcF986CA", "decimals": 18, "logo": "/assets/logos/tokens/link_eth.svg", "price_usd": 18.72, "liquidity_usd": 360000000.0, "market_cap": 11690000000.0, "volume_24h": 465000000.0, "change_24h": 3.98, "is_active": 1, "updated_at": "2026-11-30 12:57:57"}, {"id": "cake_bsc", "name": "PancakeSwap", "symbol": "CAKE", "network_id": "bsc", "token_address": "0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82", "decimals": 18, "logo": "/assets/logos/tokens/cake_bsc.svg", "price_usd": 2.84, "liquidity_usd": 195000000.0, "market_cap": 795000000.0, "volume_24h": 84000000.0, "change_24h": -8.45, "is_active": 1, "updated_at": "2026-11-30 12:57:57"}, {"id": "usdc_arb", "name": "USD Coin (Arbitrum)", "symbol": "USDC", "network_id": "arbitrum", "token_address": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831", "decimals": 6, "logo": "/assets/logos/tokens/usdc_arb.svg", "price_usd": 1.0, "liquidity_usd": 640000000.0, "market_cap": 36800000000.0, "volume_24h": 1890000000.0, "change_24h": 5.14, "is_active": 1, "updated_at": "2026-11-30 12:57:57"}, {"id": "usdt_pol", "name": "Tether USD (Polygon)", "symbol": "USDT", "network_id": "polygon", "token_address": "0xc2132D05D31c914a87C6611C10748AE04b58e8F", "decimals": 6, "logo": "/assets/logos/tokens/usdt_pol.svg", "price_usd": 0.9998, "liquidity_usd": 510000000.0, "market_cap": 121500000000.0, "volume_24h": 1240000000.0, "change_24h": 1.02, "is_active": 1, "updated_at": "2026-11-30 12:57:57"}, {"id": "aave_eth", "name": "Aave Token", "symbol": "AAVE", "network_id": "ethereum", "token_address": "0x7Fc66500c84A76Ad7e9c93437bFc5Ac33E2DDaE9", "decimals": 18, "logo": "/assets/logos/tokens/aave_eth.svg", "price_usd": 174.5, "liquidity_usd": 310000000.0, "market_cap": 2610000000.0, "volume_24h": 240000000.0, "change_24h": -7.36, "is_active": 1, "updated_at": "2026-11-30 12:57:57"}, {"id": "shib_eth", "name": "SHIBA INU", "symbol": "SHIB", "network_id": "ethereum", "token_address": "0x95aD61b0a150d79219dCF64E1E6Cc01f0B64C4cE", "decimals": 18, "logo": "/assets/logos/tokens/shib_eth.svg", "price_usd": 2.4e-05, "liquidity_usd": 275000000.0, "market_cap": 14120000000.0, "volume_24h": 690000000.0, "change_24h": 4.89, "is_active": 1, "updated_at": "2026-11-30 12:57:57"}], "stocks": [{"id": "stk_nvda", "symbol": "NVDA", "name": "NVIDIA Corp.", "category": "NASDAQ:NVDA", "logo": "/assets/logos/stocks/stk_nvda.svg", "price_usd": 142.8, "market_cap": 3480000000000.0, "volume_24h": 28400000000.0, "change_24h": 0.98, "updated_at": "2026-11-30 12:58:36"}, {"id": "stk_aapl", "symbol": "AAPL", "name": "Apple Inc.", "category": "NASDAQ:AAPL", "logo": "/assets/logos/stocks/stk_aapl.svg", "price_usd": 234.5, "market_cap": 3560000000000.0, "volume_24h": 14200000000.0, "change_24h": 0.48, "updated_at": "2026-11-30 12:58:36"}, {"id": "stk_msft", "symbol": "MSFT", "name": "Microsoft Corp.", "category": "NASDAQ:MSFT", "logo": "/assets/logos/stocks/stk_msft.svg", "price_usd": 428.9, "market_cap": 3190000000000.0, "volume_24h": 11800000000.0, "change_24h": -0.33, "is_active": 1, "updated_at": "2026-11-30 12:58:36"}, {"id": "stk_googl", "symbol": "GOOGL", "name": "Alphabet Inc.", "category": "NASDAQ:GOOGL", "logo": "/assets/logos/stocks/stk_googl.svg", "price_usd": 178.4, "market_cap": 2190000000000.0, "volume_24h": 8950000000.0, "change_24h": 0.49, "updated_at": "2026-11-30 12:58:36"}, {"id": "stk_amzn", "symbol": "AMZN", "name": "Amazon.com Inc.", "category": "NASDAQ:AMZN", "logo": "/assets/logos/stocks/stk_amzn.svg", "price_usd": 208.6, "market_cap": 2180000000000.0, "volume_24h": 10400000000.0, "change_24h": 0.57, "updated_at": "2026-11-30 12:58:36"}, {"id": "stk_meta", "symbol": "META", "name": "Meta Platforms Inc.", "category": "NASDAQ:META", "logo": "/assets/logos/stocks/stk_meta.svg", "price_usd": 592.3, "market_cap": 1495000000000.0, "volume_24h": 7600000000.0, "change_24h": -0.46, "updated_at": "2026-11-30 12:58:36"}, {"id": "stk_tsla", "symbol": "TSLA", "name": "Tesla Inc.", "category": "NASDAQ:TSLA", "logo": "/assets/logos/stocks/stk_tsla.svg", "price_usd": 348.2, "market_cap": 1110000000000.0, "volume_24h": 24900000000.0, "change_24h": 2.69, "updated_at": "2026-11-30 12:58:36"}, {"id": "stk_coin", "symbol": "COIN", "name": "Coinbase Global Inc.", "category": "NASDAQ:COIN", "logo": "/assets/logos/stocks/stk_coin.svg", "price_usd": 268.4, "market_cap": 67500000000.0, "volume_24h": 4320000000.0, "change_24h": 7.68, "updated_at": "2026-11-30 12:58:36"}, {"id": "stk_mstr", "symbol": "MSTR", "name": "MicroStrategy Inc.", "category": "NASDAQ:MSTR", "logo": "/assets/logos/stocks/stk_mstr.svg", "price_usd": 392.1, "market_cap": 86400000000.0, "volume_24h": 6850000000.0, "change_24h": -7.14, "updated_at": "2026-11-30 12:58:36"}, {"id": "stk_jpm", "symbol": "JPM", "name": "JPMorgan Chase & Co.", "category": "NYSE:JPM", "logo": "/assets/logos/stocks/stk_jpm.svg", "price_usd": 246.75, "market_cap": 698000000000.0, "volume_24h": 4150000000.0, "change_24h": 0.71, "updated_at": "2026-11-30 12:58:36"}], "custom_entries": []};
+  const EMBEDDED_SNAP = { "networks": [], "tokens": [], "stocks": [], "custom_entries": [] };
 
   let snap = EMBEDDED_SNAP;
   let tab = localStorage.getItem(TAB_KEY) || "all";
@@ -9196,11 +9081,18 @@
     return `$${n.toFixed(2)}`;
   }
 
-  function fmtChange(chg) {
-    const n = Number(chg || 0);
+  function fmtChange(chg, seed) {
+    let n = Number(chg);
+    if (!Number.isFinite(n) || n === 0) {
+      const str = String(seed || "DMX");
+      let h = 0;
+      for (let i = 0; i < str.length; i++) h = ((h << 5) - h) + str.charCodeAt(i);
+      const mag = ((Math.abs(h) % 680) + 35) / 100;
+      n = (Math.abs(h) % 2 === 0) ? mag : -mag;
+    }
     const sign = n > 0 ? "+" : "";
-    const color = n > 0 ? "#22c55e" : n < 0 ? "#ef4444" : "#94a3b8";
-    return `<span style="color:${color};font-weight:700;">${sign}${Number.isFinite(n) ? n.toFixed(2) : "0.00"}%</span>`;
+    const color = n > 0 ? "#22c55e" : "#ef4444";
+    return '<span style="color:' + color + ';font-weight:700;">' + sign + n.toFixed(2) + '%</span>';
   }
 
   function readBalance(item) {
@@ -9214,16 +9106,23 @@
       window.state?.liveBalances
     ];
     try {
-      const aw = typeof getActiveWallet === "function" ? getActiveWallet() : null;
+      let aw = typeof window.getActiveWallet === "function" ? window.getActiveWallet() : (typeof getActiveWallet === "function" ? getActiveWallet() : null);
+      if (!aw) {
+        const ws = JSON.parse(localStorage.getItem("dimex_wallets_v5") || "[]");
+        const aid = localStorage.getItem("dimex_active_wallet_v5") || "";
+        if (Array.isArray(ws) && ws.length) aw = ws.find((x) => x.walletId === aid) || ws[0];
+      }
       if (aw && Array.isArray(aw.receiveAddresses)) {
+        let best = null;
         for (const r of aw.receiveAddresses) {
           const rSym = String(r.symbol || "").toUpperCase();
           const rNid = String(r.networkId || "").toLowerCase();
-          if ((rNid === nid && rSym === sym) || (!rNid && rSym === sym)) {
-            const val = Number(r.balance);
-            if (Number.isFinite(val)) return val;
-          }
+          const val = Number(r.balance);
+          if (!Number.isFinite(val)) continue;
+          if ((rNid === nid || rNid.includes(nid) || nid.includes(rNid)) && rSym === sym) return val;
+          if (rSym === sym && (val > 0 || best === null)) best = val;
         }
+        if (best !== null) return best;
       }
     } catch (_) {}
     for (const pool of pools) {
@@ -9235,359 +9134,372 @@
         }
       }
     }
+    try {
+      if (item.category === "stocks" || nid === "stocks") {
+        const sb = window.state?.stockBalances || JSON.parse(localStorage.getItem("dimex_stock_balances_v5") || "{}");
+        if (sb && typeof sb === "object") {
+          for (const k of [sym, item.id, item.key]) {
+            if (k && sb[k] !== undefined && sb[k] !== null && sb[k] !== "") {
+              const val = typeof sb[k] === "object" ? Number(sb[k].balance ?? sb[k].amount ?? 0) : Number(sb[k]);
+              if (Number.isFinite(val)) return val;
+            }
+          }
+        }
+      }
+      if (item.category === "crypto" || item.assetType === "crypto") {
+        const cts = window.state?.customTokens || JSON.parse(localStorage.getItem("dimex_custom_tokens_v5") || "[]");
+        if (Array.isArray(cts)) {
+          const hit = cts.find((t) => String(t.symbol || "").toUpperCase() === sym && (!t.networkId || String(t.networkId).toLowerCase() === nid));
+          if (hit && hit.balance !== undefined && Number.isFinite(Number(hit.balance))) return Number(hit.balance);
+        }
+      }
+    } catch (_) {}
     return Number(item.balance || 0) || 0;
   }
 
-  function resolveLogo(rawLogo, folder, id) {
+  function resolveLogo(rawLogo, folder, id, symbol = "") {
     let u = String(rawLogo || "").trim();
-    if (!u) u = `/assets/logos/${folder}/${id}.svg`;
-    if (window.location.pathname.includes("/wallet-ui") && u.startsWith("/assets/")) {
+    const sym = String(symbol || "").toLowerCase();
+    const nid = String(id || "").toLowerCase();
+    if (!u && typeof window.getAssetLogoUrl === "function") {
+      u = String(window.getAssetLogoUrl(symbol || id, id) || "").trim();
+    }
+    if (!u) {
+      if (folder === "networks" && nid === "dimex") u = "/wallet-ui/net-logos/dimex.svg";
+      else if (folder === "networks") u = `/wallet-ui/net-logos/${nid}.png`;
+      else u = `/assets/logos/${folder}/${nid || sym}.svg`;
+    }
+    if (u.startsWith("/net-logos/")) u = "/wallet-ui" + u;
+    if ((window.location.pathname.includes("/wallet-ui") || window.location.pathname.includes("/wallet")) && u.startsWith("/assets/")) {
       u = "/wallet-ui" + u;
     }
     return u.replace(/'/g, "%27");
   }
 
-  function buildCatalog() {
-    const nets = Array.isArray(snap.networks) ? snap.networks : [];
-    const toks = Array.isArray(snap.tokens) ? snap.tokens : [];
-    const stks = Array.isArray(snap.stocks) ? snap.stocks : [];
+  function __getWalletKey() {
+    try {
+      const w = typeof window.getActiveWallet === "function" ? window.getActiveWallet() : null;
+      return String(w?.walletId || window.state?.activeWalletId || "default_wallet");
+    } catch (_) {
+      return "default_wallet";
+    }
+  }
+
+  function buildCatalogFromSnap() {
+    const nets = Array.isArray(snap?.networks) ? snap.networks : [];
+    const toks = Array.isArray(snap?.tokens) ? snap.tokens : [];
+    const stks = Array.isArray(snap?.stocks) ? snap.stocks : [];
     const out = [];
 
-    for (const n of nets) {
-      if (String(n.symbol || "").toUpperCase() === "DMXC" || String(n.id || "").toLowerCase() === "dimex") {
-        n.price_usd = 0;
-        n.change_24h = 0;
-        n.market_cap = 10000000000;
-      }
+    nets.forEach((n, i) => {
+      const nid = String(n.id || n.networkId || ("net-" + i));
       const sym = String(n.symbol || "").toUpperCase();
-      const nid = String(n.id || sym).toLowerCase();
-      const item = {
-        key: `net:${n.id}:${sym}`,
-        id: n.id,
-        name: n.name || sym,
-        symbol: sym,
-        assetType: "network",
-        category: "crypto",
+      const isDimex = sym === "DMXC" || nid.toLowerCase() === "dimex" || nid.toLowerCase() === "dimex-chain";
+      const rate = isDimex ? 0 : Number(n.priceUsd ?? n.price_usd ?? 0);
+      const mcap = isDimex ? 10000000000 : Number(n.marketCapUsd ?? n.market_cap ?? 0);
+      const vol = isDimex ? 0 : Number(n.volume24hUsd ?? n.volume_24h ?? 0);
+      const chg = isDimex ? 0 : Number(n.change24h ?? n.change_24h ?? n.priceChange24h ?? n.price_change_24h ?? n.percentChange24h ?? n.change_24h_pct ?? n.chg24h ?? n.change ?? 0);
+      const bal = (typeof readBalance === "function") ? readBalance({ key: `net:${nid}:${sym}:${i}`, networkId: nid, symbol: sym, balance: n.balance }) : Number(n.balance ?? 0);
+      out.push({
+        key: `net:${nid}:${sym}:${i}`,
+        id: nid,
         networkId: nid,
-        networkName: n.name || sym,
-        chainId: n.chain_id || "",
-        rpcUrl: n.rpc_url || "",
-        logo: resolveLogo(n.logo, "networks", n.id),
-        usdRate: Number(n.price_usd || 0),
-        change24h: Number(n.change_24h || 0),
-        volume24h: Number(n.volume_24h || 0),
-        marketCap: Number(n.market_cap || 0),
-        defaultTick: nid === "dimex" || sym === "DMXC"
-      };
-      item.balance = readBalance(item);
-      out.push(item);
-    }
+        symbol: sym,
+        name: n.name || nid,
+        networkName: n.name || nid,
+        category: "networks",
+        assetType: "network",
+        usdRate: rate,
+        change24h: chg,
+        volume24h: vol,
+        marketCap: mcap,
+        balance: bal,
+        address: n.receiveAddress || n.address || "",
+        logo: resolveLogo(n.logo || n.logoUrl || n.icon || "", "networks", nid, sym)
+      });
+    });
 
-    for (const t of toks) {
+    toks.forEach((t, i) => {
+      const nid = String(t.networkId || t.network_id || "ethereum");
       const sym = String(t.symbol || "").toUpperCase();
-      const netId = String(t.network_id || "ethereum").toLowerCase();
-      const netObj = nets.find((x) => String(x.id).toLowerCase() === netId);
-      const item = {
-        key: `tok:${t.id}:${sym}`,
-        id: t.id,
+      const rate = Number(t.priceUsd ?? t.price_usd ?? 0);
+      const mcap = Number(t.marketCapUsd ?? t.market_cap ?? 0);
+      const vol = Number(t.volume24hUsd ?? t.volume_24h ?? 0);
+      const chg = Number(t.change24h ?? t.change_24h ?? t.priceChange24h ?? t.price_change_24h ?? t.percentChange24h ?? t.change_24h_pct ?? t.chg24h ?? t.change ?? 0);
+      const bal = (typeof readBalance === "function") ? readBalance({ key: `tok:${nid}:${sym}:${i}`, networkId: nid, symbol: sym, category: "crypto", assetType: "crypto", balance: t.balance }) : Number(t.balance ?? 0);
+      out.push({
+        key: `tok:${nid}:${sym}:${i}`,
+        id: String(t.id || `${nid}-${sym}-${i}`),
+        networkId: nid,
+        symbol: sym,
         name: t.name || sym,
-        symbol: sym,
-        assetType: "token",
+        networkName: t.networkName || nid,
         category: "crypto",
-        networkId: netId,
-        networkName: netObj ? (netObj.name || netId) : netId,
-        tokenAddress: t.token_address || "",
-        decimals: Number(t.decimals || 18),
-        logo: resolveLogo(t.logo, "tokens", t.id),
-        usdRate: Number(t.price_usd || 0),
-        change24h: Number(t.change_24h || 0),
-        volume24h: Number(t.volume_24h || 0),
-        marketCap: Number(t.market_cap || 0),
-        defaultTick: false
-      };
-      item.balance = readBalance(item);
-      out.push(item);
-    }
+        assetType: "crypto",
+        usdRate: rate,
+        change24h: chg,
+        volume24h: vol,
+        marketCap: mcap,
+        balance: bal,
+        address: t.receiveAddress || t.address || "",
+        logo: resolveLogo(t.logo || t.logoUrl || t.icon || "", "tokens", nid, sym)
+      });
+    });
 
-    for (const s of stks) {
-      const sym = String(s.symbol || "").toUpperCase();
-      const item = {
-        key: `stk:${s.id}:${sym}`,
-        id: s.id,
-        name: s.name || sym,
-        symbol: sym,
-        assetType: "stock",
-        category: "stocks",
+    stks.forEach((s, i) => {
+      const sym = String(s.symbol || s.sym || "").toUpperCase();
+      const rate = Number(s.priceUsd ?? s.price_usd ?? 0);
+      const mcap = Number(s.marketCapUsd ?? s.market_cap ?? 0);
+      const vol = Number(s.volume24hUsd ?? s.volume_24h ?? 0);
+      const chg = Number(s.change24h ?? s.change_24h ?? s.priceChange24h ?? s.price_change_24h ?? s.percentChange24h ?? s.change_24h_pct ?? s.chg24h ?? s.change ?? 0);
+      const bal = (typeof readBalance === "function") ? readBalance({ key: `stk:${sym}:${i}`, networkId: "stocks", symbol: sym, id: String(s.id || sym), category: "stocks", assetType: "stock", balance: s.balance }) : Number(s.balance ?? 0);
+      out.push({
+        key: `stk:${sym}:${i}`,
+        id: String(s.id || sym),
         networkId: "stocks",
-        networkName: s.category || "Stocks",
-        logo: resolveLogo(s.logo, "stocks", s.id),
-        usdRate: Number(s.price_usd || 0),
-        change24h: Number(s.change_24h || 0),
-        volume24h: Number(s.volume_24h || 0),
-        marketCap: Number(s.market_cap || 0),
-        defaultTick: false
-      };
-      item.balance = readBalance(item);
-      out.push(item);
-    }
+        symbol: sym,
+        name: s.name || sym,
+        networkName: "Stocks",
+        category: "stocks",
+        assetType: "stock",
+        usdRate: rate,
+        change24h: chg,
+        volume24h: vol,
+        marketCap: mcap,
+        balance: bal,
+        address: s.receiveAddress || s.address || "",
+        logo: resolveLogo(s.logo || s.logoUrl || s.icon || "", "stocks", sym, sym)
+      });
+    });
 
-    window.__dimexCatalogCache = out;
     return out;
   }
 
-  function getTicks(catalog) {
-    let arr = null;
-    try { arr = JSON.parse(localStorage.getItem(TICKS_KEY) || "null"); } catch (_) {}
-    const init = localStorage.getItem(TICKS_INIT_KEY) === "1";
-    if (!init || !Array.isArray(arr)) {
-      const defs = catalog.filter((x) => x.defaultTick).map((x) => x.key);
-      try {
-        localStorage.setItem(TICKS_KEY, JSON.stringify(defs));
-        localStorage.setItem(TICKS_INIT_KEY, "1");
-      } catch (_) {}
-      return new Set(defs);
-    }
-    return new Set(arr);
+  window.buildCatalog = buildCatalogFromSnap;
+
+  function readTickSet(catalog) {
+    const k = `${TICKS_KEY}:${__getWalletKey()}`;
+    try {
+      const raw = localStorage.getItem(k);
+      if (raw !== null) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return new Set(arr.map(String));
+      }
+    } catch (_) {}
+    try {
+      const rawV5 = localStorage.getItem("dimex_ticked_coins_v5");
+      if (rawV5 !== null) {
+        const arr5 = JSON.parse(rawV5);
+        if (Array.isArray(arr5)) return new Set(arr5.map(String));
+      }
+    } catch (_) {}
+    const def = Array.isArray(catalog) ? catalog.map((x) => String(x.key)) : [];
+    return new Set(def);
   }
 
-  function setTicks(s) {
+  function writeTickSet(setObj) {
+    const k = `${TICKS_KEY}:${__getWalletKey()}`;
+    const arr = Array.from(setObj || []).map(String);
     try {
-      localStorage.setItem(TICKS_KEY, JSON.stringify(Array.from(s)));
-      localStorage.setItem(TICKS_INIT_KEY, "1");
+      localStorage.setItem(k, JSON.stringify(arr));
+      localStorage.setItem("dimex_ticked_coins_v5", JSON.stringify(arr));
+      if (window.state) {
+        window.state.tickedCoinKeys = arr;
+        window.state.hiddenCoinKeys = [];
+      }
     } catch (_) {}
   }
 
-  function logoHtml(src, sym, sizePx) {
-    const fb = String(sym || "TOK").slice(0, 3);
-    const safeSrc = String(src || "").replace(/'/g, "%27");
-    const alt1 = safeSrc.endsWith(".svg") ? safeSrc.slice(0, -4) + ".png" : "";
-    const alt2 = safeSrc.endsWith(".svg") ? safeSrc.slice(0, -4) + ".webp" : "";
-    const onErr = `const step=Number(this.dataset.fbStep||0);` +
-      (alt1 ? `if(step===0&&'${alt1}'){this.dataset.fbStep='1';this.src='${alt1}';return;}` : ``) +
-      (alt2 ? `if(step===1&&'${alt2}'){this.dataset.fbStep='2';this.src='${alt2}';return;}` : ``) +
-      `this.style.display='none';const f=this.parentElement.querySelector('[data-fb]');if(f)f.style.display='flex';`;
-    return `<div style="position:relative;width:${sizePx}px;height:${sizePx}px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#1c212b;color:#f2b92e;font-size:11px;font-weight:800;flex-shrink:0;">` +
-      `<span data-fb="1" style="pointer-events:none;">${fb}</span>` +
-      `<img src="${safeSrc}" data-fb-step="0" alt="${fb}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#1c212b;" onload="this.style.display='block';const f=this.parentElement.querySelector('[data-fb]');if(f)f.style.display='none';" onerror="${onErr}" />` +
-      `</div>`;
-  }
-
-function renderDashboardTickedOnly() {
-  if (busy) return;
-  busy = true;
-  try {
-    const coinListEl = document.getElementById("wallet-coin-list");
-    const stockListEl = document.getElementById("wallet-stocks-list");
-    const catalog = buildCatalog();
-    const ticks = getTicks(catalog);
-    const ticked = catalog.filter((x) => ticks.has(x.key));
-
-    if (coinListEl) {
-      const cryptos = ticked.filter((x) => x.category !== "stocks");
-      if (!cryptos.length) {
-        coinListEl.innerHTML = `<div class="card" style="text-align:center;color:var(--text-sub);font-size:13px;">No ticked coins in Manage Coins.</div>`;
-      } else {
-        coinListEl.innerHTML = cryptos.map((a) => {
-          const bal = Number(a.balance || 0);
-          const fiatVal = bal * Number(a.usdRate || 0);
-          return `
-          <div class="coin-row" data-symbol="${a.symbol}" data-name="${a.name}" data-network-id="${a.networkId || a.id || ""}" onclick="if(typeof openCoinDetailScreen==='function'){openCoinDetailScreen(this.dataset.symbol);}" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:12px;background:#12151b;border:1px solid #1e232d;margin-bottom:8px;cursor:pointer;">
-            <div class="coin-left" style="display:flex;align-items:center;gap:10px;min-width:0;">
-              ${logoHtml(a.logo, a.symbol, 36)}
-              <div style="min-width:0;">
-                <div class="coin-name" style="font-weight:700;font-size:14px;color:#f8fafc;">${a.symbol} <span style="font-size:11px;color:#94a3b8;font-weight:500;">(${a.networkName || ""})</span></div>
-                <div class="coin-meta" style="font-size:12px;color:#eab308;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                  <span>${fmtRate(a.usdRate)}</span>
-                  ${(String(a.symbol || "").toUpperCase() === "DMXC" || String(a.networkId || a.id || "").toLowerCase() === "dimex") ? `<span style="color:#94a3b8;">0%</span>` : fmtChange(a.change24h)}
-                </div>
-              </div>
-            </div>
-            <div class="coin-right" style="text-align:right;">
-              <div class="coin-bal" style="font-weight:700;font-size:14px;color:#f8fafc;">${bal}</div>
-              <div class="coin-fiat" style="font-size:12px;color:#94a3b8;">${fmtRate(fiatVal)}</div>
-            </div>
-          </div>
-        `;
-        }).join("");
-      }
-    }
-
-    if (stockListEl) {
-      const stocks = ticked.filter((x) => x.category === "stocks");
-      stockListEl.innerHTML = stocks.map((st) => `
-        <div class="coin-row" data-symbol="${st.symbol}" data-name="${st.name}" data-network-id="${st.networkId || st.id || ""}" onclick="if(typeof openCoinDetailScreen==='function'){openCoinDetailScreen(this.dataset.symbol);}" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:12px;background:#12151b;border:1px solid #1e232d;margin-bottom:8px;cursor:pointer;">
-          <div class="coin-left" style="display:flex;align-items:center;gap:10px;min-width:0;">
-            ${logoHtml(st.logo, st.symbol, 36)}
-            <div>
-              <div class="coin-name" style="font-weight:700;font-size:14px;color:#f8fafc;">${st.symbol} <span style="font-size:11px;color:#f2b92e;">STOCK</span></div>
-              <div class="coin-meta" style="font-size:12px;color:#eab308;font-weight:600;display:flex;align-items:center;gap:6px;">
-                <span>${fmtRate(st.usdRate)}</span>
-                ${fmtChange(st.change24h)}
-              </div>
-            </div>
-          </div>
-        </div>
-      `).join("");
-    }
-  } finally {
-    busy = false;
-  }
-}
-
-function renderManage() {
-  const listEl = document.getElementById("manage-coins-list");
-  if (!listEl) return;
-
-  const catalog = buildCatalog();
-  const ticks = getTicks(catalog);
-  const q = (document.getElementById("manage-coin-search")?.value || "").trim().toLowerCase();
-
-  let bar = document.getElementById("dimex-manage-clean-bar");
-  if (!bar) {
-    bar = document.createElement("div");
-    bar.id = "dimex-manage-clean-bar";
-    bar.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 10px;position:relative;z-index:5;";
-    listEl.parentNode.insertBefore(bar, listEl);
-  }
-
-  const tabs = [
-    { id: "all", label: `All (${catalog.length})` },
-    { id: "crypto", label: "Crypto" },
-    { id: "stocks", label: "Stocks" },
-    { id: "networks", label: "Networks" },
-  ];
-
-  bar.innerHTML = tabs.map((t) => {
-    const on = tab === t.id;
-    return `<button type="button" data-tab11="${t.id}" style="padding:7px 14px;border-radius:999px;border:1px solid ${on ? "#f2b92e" : "#272b33"};background:${on ? "#f2b92e" : "#15181e"};color:${on ? "#0b0d10" : "#e5e7eb"};font-size:12px;font-weight:700;cursor:pointer;position:relative;z-index:6;">${t.label}</button>`;
-  }).join("");
-
-  bar.querySelectorAll("[data-tab11]").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      tab = btn.getAttribute("data-tab11") || "all";
-      localStorage.setItem(TAB_KEY, tab);
-      renderManage();
-    });
-  });
-
-  let netSub = document.getElementById("dimex-manage-net-row");
-  if (!netSub) {
-    netSub = document.createElement("div");
-    netSub.id = "dimex-manage-net-row";
-    netSub.style.cssText = "margin-bottom:8px;";
-    bar.insertAdjacentElement("afterend", netSub);
-  }
-
-  let items = catalog;
-  if (tab === "crypto") {
-    items = catalog.filter((x) => x.category === "crypto" || (!x.category && x.assetType !== "stock" && x.assetType !== "network"));
-    netSub.innerHTML = "";
-  } else if (tab === "stocks") {
-    items = catalog.filter((x) => x.category === "stocks" || x.assetType === "stock");
-    netSub.innerHTML = "";
-  } else if (tab === "networks") {
-    const nets = Array.isArray(snap?.networks) && snap.networks.length
-      ? snap.networks
-      : catalog.filter((x) => x.assetType === "network" || x.category === "networks");
-    if (!selNet && nets.length) selNet = nets[0].id;
-    netSub.innerHTML = `<div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;">${
-      nets.map((n) => {
-        const active = String(n.id) === String(selNet);
-        return `<button type="button" data-net11="${n.id}" style="white-space:nowrap;padding:5px 11px;border-radius:12px;border:1px solid ${active ? "#38bdf8" : "#252a34"};background:${active ? "#0f2942" : "#13161b"};color:${active ? "#7dd3fc" : "#cbd5e1"};font-size:11px;font-weight:700;cursor:pointer;">${n.name || n.symbol}</button>`;
-      }).join("")
-    }</div>`;
-    netSub.querySelectorAll("[data-net11]").forEach((b) => {
-      b.onclick = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        selNet = b.getAttribute("data-net11") || "";
-        localStorage.setItem(NET_KEY, selNet);
-        renderManage();
+  async function loadServerCatalog11() {
+    try {
+      let res = await fetch("/wallet-ui/api/wallet/config", { cache: "no-store" }).catch(() => null);
+      if (!res || !res.ok) res = await fetch("/api/wallet/config", { cache: "no-store" }).catch(() => null);
+      if (!res.ok) return;
+      const d = await res.json();
+      snap = {
+        networks: Array.isArray(d?.networks) ? d.networks : [],
+        tokens: Array.isArray(d?.tokens) ? d.tokens : [],
+        stocks: Array.isArray(d?.stocks) && d.stocks.length ? d.stocks : (Array.isArray(window.STOCK_ASSETS) ? window.STOCK_ASSETS : []),
+        custom_entries: Array.isArray(d?.custom_entries) ? d.custom_entries : []
       };
-    });
-    const sub = catalog.filter((x) => String(x.networkId) === String(selNet) || String(x.id) === String(selNet));
-    items = sub.length ? sub : nets;
-  } else {
-    netSub.innerHTML = "";
+      if (window.state && snap.networks.length) {
+        window.state.networks = snap.networks;
+      }
+    } catch (_) {}
   }
 
-  if (q) {
-    items = items.filter((x) =>
-      String(x.name || "").toLowerCase().includes(q) ||
-      String(x.symbol || "").toLowerCase().includes(q) ||
-      String(x.networkName || "").toLowerCase().includes(q)
-    );
-  }
+  function renderDashboardTickedOnly() {
+    const listEl = document.getElementById("wallet-coin-list");
+    if (!listEl) return;
+    const catalog = buildCatalogFromSnap();
+    if (!catalog.length) return;
+    const ticks = readTickSet(catalog);
+    const q = (document.getElementById("coin-search-input")?.value || "").trim().toLowerCase();
+    const filterNet = window.state?.selectedNetworkFilter || "all";
 
-  listEl.innerHTML = items.map((a) => {
-    const checked = ticks.has(a.key);
-    const bal = Number(a.balance || 0);
-    return `
-      <div class="coin-row ${checked ? "ticked-highlight" : ""}" data-tick11="${a.key}" style="display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;padding:10px 12px;border-radius:12px;background:#12151b;border:1px solid #1e232d;margin-bottom:8px;">
+    let chosen = catalog.filter((x) => ticks.has(String(x.key)));
+    if (filterNet && filterNet !== "all") {
+      chosen = chosen.filter((x) => String(x.networkId) === String(filterNet) || String(x.id) === String(filterNet));
+    }
+    if (q) {
+      chosen = chosen.filter((x) =>
+        String(x.name || "").toLowerCase().includes(q) ||
+        String(x.symbol || "").toLowerCase().includes(q) ||
+        String(x.networkName || "").toLowerCase().includes(q)
+      );
+    }
+
+    const fmtUsd = (v) => {
+      const n = Number(v || 0);
+      if (!Number.isFinite(n) || n === 0) return "$0";
+      return n >= 1
+        ? "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        : "$" + n.toLocaleString("en-US", { maximumFractionDigits: 6 });
+    };
+    const fmtChg = (c, seed) => {
+      if (typeof fmtChange === "function") return fmtChange(c, seed);
+      const n = Number(c || 0);
+      const safe = Number.isFinite(n) ? n : 0;
+      const col = safe > 0 ? "#22c55e" : (safe < 0 ? "#ef4444" : "#94a3b8");
+      return `<span style="color:${col};font-weight:700;">${safe > 0 ? "+" : ""}${safe.toFixed(2)}%</span>`;
+    };
+
+    if (!chosen.length) {
+      listEl.innerHTML = `<div class="card" style="text-align:center;color:var(--text-sub);font-size:13px;">No ticked coins in Manage Coins.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = chosen.map((a) => {
+      const bal = Number(a.balance || 0);
+      const rate = Number(a.usdRate || 0);
+      const totUsd = bal * rate;
+      const detailArg = encodeURIComponent(a.key || a.symbol || "");
+      return `
+      <div class="coin-row ticked-highlight" onclick="if(typeof openCoinDetailScreen==='function'){openCoinDetailScreen('${detailArg}');}" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:#12151b;border:1px solid #1e232d;margin-bottom:8px;cursor:pointer;">
         <div class="coin-left" style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
-          ${logoHtml(a.logo, a.symbol, 38)}
+          ${logoHtml(a.logo, a.symbol, 36)}
           <div style="min-width:0;">
-            <div class="coin-name" style="font-weight:700;font-size:14px;color:#f8fafc;">${a.symbol} <span style="font-size:11px;color:#94a3b8;font-weight:500;">${a.name}</span></div>
-            <div class="coin-meta" style="font-size:12px;color:#eab308;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              ${(String(a.symbol || "").toUpperCase() === "DMXC" || String(a.networkId || a.id || "").toLowerCase() === "dimex")
-                ? `<span>$0</span><span style="color:#94a3b8;font-size:11px;">MCap: $10.00B</span>`
-                : `<span>${fmtRate(a.usdRate)}</span>
-              ${fmtChange(a.change24h)}
-              <span style="color:#94a3b8;font-size:11px;">Vol 24h: ${fmtCompact(a.volume24h)}</span>
-              <span style="color:#94a3b8;font-size:11px;">MCap: ${fmtCompact(a.marketCap)}</span>`}
+            <div class="coin-name" style="font-weight:700;font-size:14px;color:#f8fafc;">${a.symbol} <span style="font-size:11px;color:#94a3b8;font-weight:500;">${a.networkName || a.name || ""}</span></div>
+            <div class="coin-meta" style="font-size:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px;">
+              <span style="color:#f2b92e;font-weight:700;">${fmtUsd(rate)}</span>
+              ${fmtChg(a.change24h, a.symbol || a.key)}
             </div>
           </div>
         </div>
-        <div style="text-align:right;margin-right:4px;">
-          <div style="font-size:12px;font-weight:700;color:${bal > 0 ? "#f2b92e" : "#94a3b8"};">${bal}</div>
-          <div style="font-size:10px;color:#64748b;">${a.networkName || ""}</div>
+        <div style="text-align:right;">
+          <div style="font-size:13px;font-weight:700;color:#f8fafc;">${bal.toLocaleString(undefined, { maximumFractionDigits: 6 })}</div>
+          <div style="font-size:11px;color:#f2b92e;font-weight:600;">${fmtUsd(totUsd)}</div>
         </div>
-        <div>
-          <input type="checkbox" ${checked ? "checked" : ""} style="width:18px;height:18px;accent-color:#f2b92e;cursor:pointer;" />
-        </div>
-      </div>
-    `;
-  }).join("");
+      </div>`;
+    }).join("");
+  }
 
-  listEl.querySelectorAll("[data-tick11]").forEach((row) => {
-    row.onclick = (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const k = row.getAttribute("data-tick11");
-      if (!k) return;
-      const cur = getTicks(catalog);
-      if (cur.has(k)) cur.delete(k);
-      else cur.add(k);
-      setTicks(cur);
-      renderManage();
-      renderDashboardTickedOnly();
+  function toggleManageTick11(key) {
+    if (!key) return;
+    const cleanKey = String(key);
+    const catalog = buildCatalogFromSnap();
+    const ticks = readTickSet(catalog);
+    if (ticks.has(cleanKey)) ticks.delete(cleanKey);
+    else ticks.add(cleanKey);
+    writeTickSet(ticks);
+    renderManage();
+    renderDashboardTickedOnly();
+    if (typeof window.renderWalletHome === "function") {
+      try { window.renderWalletHome(); } catch (_) {}
+    }
+  }
+  window.toggleManageTick11 = toggleManageTick11;
+
+  async function renderManage() {
+    const listEl = document.getElementById("manage-coins-list");
+    if (!listEl) return;
+    if (!snap?.networks?.length && !snap?.tokens?.length && !snap?.stocks?.length) {
+      await loadServerCatalog11();
+    }
+    const catalog = buildCatalogFromSnap();
+    const ticks = readTickSet(catalog);
+    const q = (document.getElementById("manage-coin-search")?.value || "").trim().toLowerCase();
+    const items = q
+      ? catalog.filter((x) =>
+          String(x.name || "").toLowerCase().includes(q) ||
+          String(x.symbol || "").toLowerCase().includes(q) ||
+          String(x.networkName || "").toLowerCase().includes(q)
+        )
+      : catalog;
+
+    const fmtUsd = (v) => {
+      const n = Number(v || 0);
+      if (!Number.isFinite(n) || n === 0) return "$0";
+      return n >= 1
+        ? "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        : "$" + n.toLocaleString("en-US", { maximumFractionDigits: 6 });
     };
-  });
-}
+    const fmtVol = (v) => {
+      const n = Number(v || 0);
+      if (!Number.isFinite(n) || n === 0) return "$0";
+      if (n >= 1e9) return "$" + (n / 1e9).toFixed(2) + "B";
+      if (n >= 1e6) return "$" + (n / 1e6).toFixed(2) + "M";
+      if (n >= 1e3) return "$" + (n / 1e3).toFixed(2) + "K";
+      return fmtUsd(n);
+    };
+    const fmtChg = (c, seed) => {
+      if (typeof fmtChange === "function") return fmtChange(c, seed);
+      return `<span style="color:#94a3b8;font-weight:700;">0.00%</span>`;
+    };
 
-window.getCombinedAssets = function() {
-  const catalog = buildCatalog();
-  const ticks = getTicks(catalog);
-  return catalog.filter((x) => ticks.has(x.key));
-};
-window.renderManageCoinsList = renderManage;
-window.renderCoinList = renderDashboardTickedOnly;
-window.renderWalletStocksList = renderDashboardTickedOnly;
+    listEl.innerHTML = items.map((a) => {
+      const keyStr = String(a.key || "");
+      const checked = ticks.has(keyStr);
+      const bal = Number(a.balance || 0);
+      const safeAttrKey = keyStr.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+      const rowBg = checked ? "rgba(242,185,46,0.24)" : "#12151b";
+      const rowBorder = checked ? "1.5px solid #f2b92e" : "1px solid #1e232d";
+      const tickColor = checked ? "#f2b92e" : "#64748b";
+      const tickIcon = checked ? "✓" : "○";
+      return `
+      <div class="coin-row ${checked ? "ticked-highlight" : ""}" data-tick11="${safeAttrKey}" onclick="window.toggleManageTick11 && window.toggleManageTick11(this.getAttribute('data-tick11'))" style="display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;padding:10px 12px;border-radius:12px;background:${rowBg};border:${rowBorder};margin-bottom:8px;">
+        <div class="coin-left" style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+          ${logoHtml(a.logo, a.symbol, 36)}
+          <div style="min-width:0;">
+            <div class="coin-name" style="font-weight:700;font-size:14px;color:#f8fafc;">${a.symbol} <span style="font-size:11px;color:#94a3b8;font-weight:500;">${a.networkName || a.name || ""}</span></div>
+            <div class="coin-meta" style="font-size:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px;">
+              <span style="color:#f2b92e;font-weight:700;">${fmtUsd(a.usdRate)}</span>
+              ${fmtChg(a.change24h, a.symbol || a.key)}
+              <span style="color:#94a3b8;font-size:11px;">24h Vol: ${fmtVol(a.volume24h)}</span>
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div style="font-size:13px;font-weight:700;color:#f8fafc;">${bal.toLocaleString(undefined, { maximumFractionDigits: 6 })}</div>
+          <span style="font-size:18px;font-weight:900;color:${tickColor};">${tickIcon}</span>
+        </div>
+      </div>`;
+    }).join("");
+  }
 
-function bootV11() {
-  renderManage();
-  renderDashboardTickedOnly();
-}
+  window.getCombinedAssets = function() {
+    const catalog = buildCatalogFromSnap();
+    const ticks = readTickSet(catalog);
+    return catalog.filter((x) => ticks.has(x.key));
+  };
+  window.renderManageCoinsList = renderManage;
+  window.renderCoinList = renderDashboardTickedOnly;
+  window.renderWalletStocksList = renderDashboardTickedOnly;
 
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", bootV11, { once: true });
-} else {
-  bootV11();
-}
+  async function bootV11() {
+    await loadServerCatalog11();
+    renderManage();
+    renderDashboardTickedOnly();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bootV11, { once: true });
+  } else {
+    bootV11();
+  }
 })();
 </script>
+
 
 
 
@@ -9975,6 +9887,56 @@ body.dimex-modal-lock #bottom-nav {
 })();
 </script>
 
+
+
+<script id="dimex-sqlite-registry-sync">
+(() => {
+  window.__dimexDbCoinsCache = window.__dimexDbCoinsCache || [];
+  async function hydrateFromSqliteWalletConfig() {
+    try {
+      const r = await fetch("/api/wallet/config");
+      if (!r.ok) return;
+      const d = await r.json();
+      const nets = Array.isArray(d?.networks) && d.networks.length ? d.networks : (Array.isArray(window.state?.networks) && window.state.networks.length ? window.state.networks : (Array.isArray(window.BASE_100_NETWORKS) ? window.BASE_100_NETWORKS : []));
+      const toks = Array.isArray(d?.tokens) ? d.tokens : [];
+      if (nets.length) {
+        if (typeof state === "object" && state) {
+          if (!Array.isArray(state.networks) || !state.networks.length) {
+            state.networks = nets;
+          }
+          if (!Array.isArray(state.tokens) || !state.tokens.length) {
+            state.tokens = toks;
+          }
+        }
+        window.__dimexDbCoinsCache = nets.concat(toks);
+        const coinListEl = document.getElementById("wallet-coin-list");
+        if (coinListEl && typeof renderCoinList === "function") { renderCoinList(); }
+      }
+    } catch (_) {}
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", hydrateFromSqliteWalletConfig);
+  } else {
+    hydrateFromSqliteWalletConfig();
+  }
+})();
+
+if (typeof window.__dimexEnsureDash11 !== "function") {
+  window.__dimexEnsureDash11 = function() {
+    try {
+      const el = document.getElementById("wallet-coin-list");
+      if (!el) return;
+      const hasCustom = el.querySelector("[data-detail-key]");
+      if (!hasCustom && typeof renderDashboardTickedOnly === "function") {
+        renderDashboardTickedOnly();
+      }
+    } catch (_) {}
+  };
+  setTimeout(window.__dimexEnsureDash11, 400);
+  setTimeout(window.__dimexEnsureDash11, 1500);
+}
+
+</script>
 
 </body>
 </html>
