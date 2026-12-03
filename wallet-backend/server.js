@@ -368,6 +368,137 @@ function saveToks(a){try{fs.mkdirSync(TOK_DIR,{recursive:true});fs.writeFileSync
 const CUSTOM_ADDED_TOKENS=loadToks();
 
 
+const { execFileSync: pgExecFileSync } = require("child_process");
+function queryDimexWalletDb(sql) {
+  try {
+    const out = pgExecFileSync("su", ["-", "postgres", "-c", `psql -d dimex_wallet -t -A -c ${JSON.stringify(sql)}`], { encoding: "utf8", timeout: 4000 }).trim();
+    if (!out) return [];
+    return out.split("\n").map((line) => { try { return JSON.parse(line); } catch (_) { return null; } }).filter(Boolean);
+  } catch (_) {
+    return null;
+  }
+}
+function loadDbRegistry() {
+  const netRows = queryDimexWalletDb("SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT id, name, symbol, family, chain_id, rpc_url, logo, price_usd, market_cap, volume_24h, change_24h, is_active, updated_at FROM networks ORDER BY id) t");
+  const tokRows = queryDimexWalletDb("SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT id, name, symbol, network_id, token_address, decimals, logo, price_usd, liquidity_usd, market_cap, volume_24h, change_24h, is_active, updated_at FROM tokens ORDER BY id) t");
+  const stkRows = queryDimexWalletDb("SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT id, symbol, name, category, logo, price_usd, market_cap, volume_24h, change_24h, is_active, updated_at FROM stocks ORDER BY id) t");
+  return {
+    networks: Array.isArray(netRows?.[0]) ? netRows[0] : getAllNetworksPool(),
+    tokens: Array.isArray(tokRows?.[0]) ? tokRows[0] : [],
+    stocks: Array.isArray(stkRows?.[0]) ? stkRows[0] : []
+  };
+}
+
+
+function resolveReceiveAddressForItem(item, allNets) {
+  const regObj = scanKeystoresAndSigningModules();
+  const ksList = Object.values(regObj?.keystores || {});
+  const evmAddr =
+    ksList.find((k) => String(k.fileName || "").toLowerCase().includes("signing-wallet-keystore"))?.address ||
+    ksList.find((k) => /^0x[a-fA-F0-9]{40}$/.test(String(k.address || "")))?.address ||
+    "0x5fc124f2a0b2c0c1a887a5e8fea2895ebf696df6";
+
+  const netIdRaw = String(item?.networkId || item?.network_id || item?.id || "").toLowerCase();
+  const matchedNet = Array.isArray(allNets)
+    ? allNets.find((n) => String(n?.id || n?.networkId || "").toLowerCase() === netIdRaw)
+    : null;
+  const fam = String(matchedNet?.family || item?.family || "").toLowerCase();
+  const isEvm =
+    fam === "evm" ||
+    (!fam && ["ethereum","bnb-chain","dimex-chain","polygon","arbitrum-one","optimism","avalanche","base","fantom","cronos","celo","moonbeam","gnosis"].includes(netIdRaw));
+
+  if (isEvm) return evmAddr;
+
+  const aliasMap = { "bitcoin": "btc", "bitcoin-cash": "bch", "vechain": "vet", "multiversx": "elgd" };
+  const lookupKey = aliasMap[netIdRaw] || netIdRaw;
+  const ksMatch = ksList.find((k) => {
+    const fn = String(k.fileName || "").toLowerCase();
+    return fn.startsWith(lookupKey + "-") || fn.startsWith(netIdRaw + "-") || String(k.network || "").toLowerCase() === lookupKey || String(k.network || "").toLowerCase() === netIdRaw;
+  });
+  if (ksMatch?.address) return ksMatch.address;
+
+  try {
+    const derived = generate33ReceiveAddresses("", 1);
+    const hit = Array.isArray(derived)
+      ? derived.find((d) => String(d?.networkId || "").toLowerCase() === netIdRaw || String(d?.networkId || "").toLowerCase() === lookupKey)
+      : null;
+    if (hit?.address) return hit.address;
+  } catch (_) {}
+
+  return item?.receiveAddress || item?.address || null;
+}
+
+function attachReceiveAddresses(items, allNets) {
+  if (!Array.isArray(items)) return [];
+  return items.map((it) => {
+    const addr = resolveReceiveAddressForItem(it, allNets);
+    const finalAddr = addr || it?.receiveAddress || it?.address || null;
+    return { ...it, address: finalAddr, receiveAddress: finalAddr };
+  });
+}
+
+
+const { DatabaseSync: __SqliteDbSync } = require("node:sqlite");
+const __DIMEX_DB_PATH = "/root/dimex-wallet-db/dimex_wallet_registry.db";
+function __readDimexSqliteRegistry() {
+  try {
+    if (!fs.existsSync(__DIMEX_DB_PATH)) return null;
+    const db = new __SqliteDbSync(__DIMEX_DB_PATH, { readOnly: true });
+    try {
+      const netRows = db.prepare("SELECT * FROM networks WHERE COALESCE(is_active, 1) = 1").all();
+      const tokRows = db.prepare("SELECT * FROM tokens WHERE COALESCE(is_active, 1) = 1").all();
+      const stkRows = db.prepare("SELECT * FROM stocks").all();
+      const cstRows = db.prepare("SELECT * FROM custom_entries ORDER BY id ASC").all();
+      const networks = netRows.map((r) => ({
+        id: String(r.id),
+        name: String(r.name),
+        symbol: String(r.symbol),
+        family: String(r.family || "evm"),
+        chainId: r.chain_id != null && !Number.isNaN(Number(r.chain_id)) ? Number(r.chain_id) : r.chain_id,
+        rpcUrl: String(r.rpc_url || ""),
+        rpcUrls: r.rpc_url ? [String(r.rpc_url)] : [],
+        logo: r.logo ? String(r.logo) : "",
+        priceUsd: Number(r.price_usd || 0),
+        marketCapUsd: Number(r.market_cap || 0),
+        volume24hUsd: Number(r.volume_24h || 0),
+        change24h: Number(r.change_24h || 0),
+        isActive: Number(r.is_active ?? 1) === 1
+      }));
+      const tokens = tokRows.map((r) => ({
+        id: String(r.id),
+        name: String(r.name),
+        symbol: String(r.symbol),
+        networkId: String(r.network_id),
+        tokenAddress: String(r.token_address),
+        decimals: Number(r.decimals ?? 18),
+        logo: r.logo ? String(r.logo) : "",
+        priceUsd: Number(r.price_usd || 0),
+        liquidityUsd: Number(r.liquidity_usd || 0),
+        marketCapUsd: Number(r.market_cap || 0),
+        volume24hUsd: Number(r.volume_24h || 0),
+        change24h: Number(r.change_24h || 0),
+        isActive: Number(r.is_active ?? 1) === 1
+      }));
+      const stocks = stkRows.map((r) => ({
+        id: String(r.id),
+        symbol: String(r.symbol),
+        name: String(r.name),
+        category: String(r.category || "top-stock"),
+        logo: r.logo ? String(r.logo) : "",
+        priceUsd: Number(r.price_usd || 0),
+        marketCapUsd: Number(r.market_cap || 0),
+        volume24hUsd: Number(r.volume_24h || 0),
+        change24h: Number(r.change_24h || 0)
+      }));
+      return { networks, tokens, stocks, customEntries: cstRows };
+    } finally {
+      try { db.close(); } catch (_) {}
+    }
+  } catch (_) {
+    return null;
+  }
+}
+
 function getAllNetworksPool() {
   return [...HUNDRED_DEFAULT_NETWORKS, ...CUSTOM_ADDED_NETWORKS];
 }
@@ -754,7 +885,7 @@ function generate33ReceiveAddresses(mnemonic, walletNumber = 1) {
   });
 }
 function resolveAssetReceiveInfo(walletRecord, { networkId, tokenSymbol, tokenFamily, tokenStandard } = {}) {
-  const pool = getAllNetworksPool();
+  const __sqReg = __readDimexSqliteRegistry(); const pool = (__sqReg && Array.isArray(__sqReg.networks) && __sqReg.networks.length) ? __sqReg.networks : getAllNetworksPool();
   let targetNet = networkId
     ? pool.find((n) => n.id === String(networkId).toLowerCase())
     : null;
@@ -1468,6 +1599,16 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (req.method === "GET" && reqPath === "/api/registry") {
+    const reg = loadDbRegistry();
+    const netList = Array.isArray(reg?.networks) ? reg.networks : getAllNetworksPool();
+    const tokList = Array.isArray(reg?.tokens) ? reg.tokens : [];
+    const stkList = Array.isArray(reg?.stocks) ? reg.stocks : [];
+    const enNets = attachReceiveAddresses(netList, netList);
+    const enToks = attachReceiveAddresses(tokList, netList);
+    sendJson(res, 200, { ok: true, source: "postgresql:dimex_wallet", networksCount: enNets.length, tokensCount: enToks.length, stocksCount: stkList.length, networks: enNets, tokens: enToks, stocks: stkList });
+    return;
+  }
   if (req.method === "GET" && reqPath === "/api/wallet/config") {
     const search = String(parsedUrl.searchParams.get("search") || "").trim().toLowerCase();
     const pool = getAllNetworksPool();
@@ -1481,12 +1622,14 @@ const server = http.createServer((req, res) => {
       : pool;
 
     sendJson(res, 200, {
+      networks: attachReceiveAddresses(networks, pool),
+      tokens: attachReceiveAddresses(((() => { const r = typeof __readDimexSqliteRegistry === "function" ? __readDimexSqliteRegistry() : null; return (r && Array.isArray(r.tokens) && r.tokens.length) ? r.tokens : (loadDbRegistry()?.tokens || []); })()), pool),
+      stocks: ((typeof __readDimexSqliteRegistry === "function" ? __readDimexSqliteRegistry()?.stocks : null) || []),
       ok: true,
       totalNetworks: HUNDRED_DEFAULT_NETWORKS.length,
       totalWithCustom: pool.length,
       evmCount: HUNDRED_DEFAULT_NETWORKS.filter((n) => n.family === "evm").length,
       nonEvmCount: HUNDRED_DEFAULT_NETWORKS.filter((n) => n.family === "non-evm").length,
-      networks,
       currencies: Object.keys(FX_FROM_USD),
       currencySymbols: CURRENCY_SYMBOLS,
       fxFromUsd: FX_FROM_USD

@@ -2844,18 +2844,37 @@
     }
 
     function buildReceiveAddressesFromEvm(evmAddress, walletId) {
-      const cleanEvm = String(evmAddress || "");
-      const shortTag = cleanEvm.replace(/^0x/i, "").slice(0, 16);
-      return state.networks.map((net, idx) => ({
-        networkId: net.id,
-        name: net.name,
-        symbol: net.symbol,
-        address: net.family === "evm" ? cleanEvm : `${net.symbol.toUpperCase()}_${shortTag}_${idx + 1}`,
-        balance: 0,
-        usdRate: state.coinUsdPrice[net.symbol.toUpperCase()] ?? 0
-      }));
+      const cleanEvm = String(evmAddress || "").trim();
+      const wObj = typeof getActiveWallet === "function" ? getActiveWallet() : null;
+      const netsArr = Array.isArray(state?.networks) ? state.networks : [];
+      const isBad = (v) => !v || /^[A-Z0-9]{2,10}_[A-Za-z0-9]{4,}(_\d+)?$/.test(v);
+      return netsArr.map((net) => {
+        const nid = String(net?.id || "").trim().toLowerCase();
+        const fam = String(net?.family || "").trim().toLowerCase();
+        const wNet = wObj && typeof wObj === "object"
+          ? String(wObj[nid + "Address"] || (wObj.addresses && wObj.addresses[nid]) || "").trim()
+          : "";
+        const srvNet = String(net?.receiveAddress || net?.address || "").trim();
+        let addr = "";
+        if (fam === "evm") {
+          addr = cleanEvm;
+        } else if (!isBad(wNet)) {
+          addr = wNet;
+        } else if (!isBad(srvNet) && srvNet.toLowerCase() !== cleanEvm.toLowerCase()) {
+          addr = srvNet;
+        } else {
+          addr = "";
+        }
+        return {
+          networkId: net.id,
+          name: net.name,
+          symbol: net.symbol,
+          address: addr,
+          balance: 0,
+          usdRate: state.coinUsdPrice[String(net.symbol || "").toUpperCase()] ?? 0
+        };
+      });
     }
-
     async function createWalletWithSeed() {
       await window.dimexEthersReady;
 
@@ -2898,7 +2917,7 @@
         return;
       }
 
-      const walletId = `DMX-W${Date.now().toString(36).toUpperCase()}`;
+      const walletId = `DIMEX-W${Date.now().toString(36).toUpperCase()}`;
       const addrs = buildReceiveAddressesFromEvm(derived.evmAddress, walletId);
 
       const record = {
@@ -3129,7 +3148,7 @@
         return;
       }
 
-      const walletId = `DMX-IMP-${Date.now().toString(36).toUpperCase()}`;
+      const walletId = `DIMEX-IMP-${Date.now().toString(36).toUpperCase()}`;
       const addrs = buildReceiveAddressesFromEvm(derived.evmAddress, walletId);
 
       state.pendingSeed = derived.seedPhrase;
@@ -3547,17 +3566,74 @@
       }, 30);
     }
 
+    function toDimexDisplayId(rawId) {
+      const s = String(rawId || "").trim();
+      if (!s) return "DIMEX-WALLET";
+      if (/^DIMEX-/i.test(s)) return "DIMEX-" + s.slice(6);
+      if (/^DMX-/i.test(s)) return "DIMEX-" + s.slice(4);
+      return "DIMEX-" + s;
+    }
+
     function openWalletDetailsScreen() {
       const w = getActiveWallet();
       if (!w) return;
-      document.getElementById("detail-wallet-name").textContent = w.customerName || w.walletId;
-      document.getElementById("detail-wallet-id").textContent = w.walletId;
-      document.getElementById("detail-created-at").textContent = w.createdAt ? new Date(w.createdAt).toLocaleString() : "-";
-      document.getElementById("detail-evm-addr").textContent = w.evmMasterAddress || "-";
+      const dispId = toDimexDisplayId(w.walletId);
+      const nameEl = document.getElementById("detail-wallet-name");
+      if (nameEl) {
+        const displayName = w.customerName || dispId;
+        nameEl.innerHTML = `<span>${escapeHtml(displayName)}</span> <button type="button" class="filter-pill-btn" style="margin-left: 8px; padding: 3px 9px; font-size: 11px;" onclick="event.stopPropagation(); openEditWalletNameModal();">Edit Name</button>`;
+      }
+      const idEl = document.getElementById("detail-wallet-id");
+      if (idEl) idEl.textContent = dispId;
+      const createdEl = document.getElementById("detail-created-at");
+      if (createdEl) createdEl.textContent = w.createdAt ? new Date(w.createdAt).toLocaleString() : "-";
+      const evmEl = document.getElementById("detail-evm-addr");
+      if (evmEl) evmEl.textContent = w.evmMasterAddress || "-";
       showScreen("screen-wallet-details");
       document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
       const sec = document.getElementById("screen-wallet-details");
       if (sec) sec.classList.add("active");
+    }
+
+    function openEditWalletNameModal() {
+      const w = getActiveWallet();
+      if (!w) return;
+      const currentName = w.customerName || toDimexDisplayId(w.walletId);
+      openModal(`
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+          <h3 style="margin: 0;">Edit Wallet Name</h3>
+          <button type="button" class="icon-btn" onclick="closeModal()">✕</button>
+        </div>
+        <div style="margin-bottom: 12px;">
+          <label style="display: block; font-size: 12px; color: var(--text-sub); margin-bottom: 6px;">Wallet Name</label>
+          <input id="edit-wallet-name-input" class="input-box" type="text" maxlength="40" value="${escapeHtml(currentName)}" placeholder="Enter wallet name (e.g. DimeX or Your Name)" />
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" class="secondary-btn" style="flex: 1;" onclick="closeModal()">Cancel</button>
+          <button type="button" class="primary-btn" style="flex: 1;" onclick="saveEditedWalletName()">Save Name</button>
+        </div>
+      `);
+      setTimeout(() => {
+        const inp = document.getElementById("edit-wallet-name-input");
+        if (inp) { inp.focus(); inp.select(); }
+      }, 40);
+    }
+
+    function saveEditedWalletName() {
+      const w = getActiveWallet();
+      if (!w) return;
+      const inp = document.getElementById("edit-wallet-name-input");
+      const nextName = String(inp ? inp.value : "").trim();
+      if (!nextName) {
+        if (typeof showToast === "function") showToast("Please enter a wallet name");
+        return;
+      }
+      w.customerName = nextName;
+      if (typeof persistClientState === "function") persistClientState();
+      if (typeof syncWalletHeaders === "function") syncWalletHeaders();
+      closeModal();
+      openWalletDetailsScreen();
+      if (typeof showToast === "function") showToast("Wallet name updated");
     }
 
     function viewBackupSeedWithPin() {
@@ -3888,139 +3964,448 @@
       }
     }
 
+    function sanitizeReceiveAddress(rawAddr, walletObj, netId, isEvmNet) {
+      const evm = String(walletObj?.evmMasterAddress || "").trim();
+      const s = String(rawAddr || "").trim();
+      const nid = String(netId || "").trim().toLowerCase();
+      if (!s || /^[A-Z0-9]{2,10}_[A-Za-z0-9]{4,}(_\d+)?$/.test(s)) {
+        const wNet = walletObj && typeof walletObj === "object"
+          ? String(walletObj[nid + "Address"] || (walletObj.addresses && walletObj.addresses[nid]) || "").trim()
+          : "";
+        if (wNet && !/^[A-Z0-9]{2,10}_[A-Za-z0-9]{4,}(_\d+)?$/.test(wNet)) return wNet;
+        return isEvmNet ? evm : "";
+      }
+      if (!isEvmNet && evm && s.toLowerCase() === evm.toLowerCase()) return "";
+      return s;
+    }
+    function resolveAssetNetworkInfo(rawNetId, rawSymbol, netsList, toksList, walletObj) {
+      const nid = String(rawNetId || "").trim().toLowerCase();
+      const sym = String(rawSymbol || "").trim().toUpperCase();
+      const localNets = Array.isArray(state?.networks) ? state.networks : [];
+      const srvNets = Array.isArray(netsList) ? netsList : [];
+      const srvToks = Array.isArray(toksList) ? toksList : [];
+      const custToks = Array.isArray(state?.customTokens) ? state.customTokens : [];
+      const combined = typeof getCombinedAssets === "function" ? getCombinedAssets() : [];
+      const tokNetOf = (t) => String(t?.networkId || t?.network_id || t?.chain || "").trim().toLowerCase();
+      const matchedTok =
+        srvToks.find((t) => String(t?.symbol || "").toUpperCase() === sym && (!nid || tokNetOf(t) === nid)) ||
+        custToks.find((t) => String(t?.symbol || "").toUpperCase() === sym && (!nid || tokNetOf(t) === nid)) ||
+        srvToks.find((t) => String(t?.symbol || "").toUpperCase() === sym) ||
+        custToks.find((t) => String(t?.symbol || "").toUpperCase() === sym);
+      const effectiveNid = String(
+        nid ||
+        tokNetOf(matchedTok) ||
+        combined.find((a) => String(a?.symbol || "").toUpperCase() === sym)?.networkId ||
+        "ethereum"
+      ).trim().toLowerCase();
+      const findByNid = (arr) => arr.find((x) => {
+        const xid = String(x?.id || x?.networkId || x?.network_id || "").trim().toLowerCase();
+        return effectiveNid && xid === effectiveNid;
+      });
+      const matchedSrvNet = findByNid(srvNets);
+      const matchedLocalNet = findByNid(localNets);
+      const matchedCombined = combined.find((a) => {
+        const aid = String(a?.networkId || "").toLowerCase();
+        const asym = String(a?.symbol || "").toUpperCase();
+        return aid === effectiveNid && (!sym || asym === sym);
+      }) || combined.find((a) => String(a?.networkId || "").toLowerCase() === effectiveNid);
+      const evmNetIds = new Set(["evm-master","ethereum","bnb-chain","bsc","dimex-chain","dimex","polygon","arbitrum-one","arbitrum","optimism","avalanche","avax","base","fantom","cronos","celo","moonbeam","gnosis","astar-zkevm","aurora","bitlayer","boba","bouncebit","moonriver","kava-evm","core","chiliz","conflux-espace","harmony","fuse","pulsechain","ronin","rootstock","sonic","taiko"]);
+      const famRaw = String(matchedTok?.family || matchedLocalNet?.family || matchedSrvNet?.family || matchedCombined?.family || "").trim().toLowerCase();
+      const rawSrvAddr = String(matchedTok?.receiveAddress || matchedTok?.address || matchedSrvNet?.receiveAddress || matchedSrvNet?.address || "").trim();
+      const rawCombAddr = String(matchedCombined?.address || "").trim();
+      const isEvm = famRaw === "evm" || evmNetIds.has(effectiveNid) || /^0x[a-fA-F0-9]{40}$/.test(rawSrvAddr);
+      const srvAddr = sanitizeReceiveAddress(rawSrvAddr, walletObj, effectiveNid, isEvm);
+      const combAddr = sanitizeReceiveAddress(rawCombAddr, walletObj, effectiveNid, isEvm);
+      const wNetAddr = walletObj && typeof walletObj === "object" ? sanitizeReceiveAddress(walletObj[effectiveNid + "Address"] || (walletObj.addresses && walletObj.addresses[effectiveNid]) || "", walletObj, effectiveNid, isEvm) : "";
+      const evmMaster = String(walletObj?.evmMasterAddress || "").trim();
+      const resolvedAddr = isEvm
+        ? (evmMaster || srvAddr || combAddr)
+        : (wNetAddr || srvAddr || combAddr);
+      const netLabel = String(matchedLocalNet?.name || matchedSrvNet?.name || matchedCombined?.networkName || effectiveNid || "Network").trim();
+      const fullTokenName = String(matchedTok?.name || matchedCombined?.name || matchedLocalNet?.name || matchedSrvNet?.name || sym || "Asset").trim();
+      const standardLabel = String(matchedTok?.standard || matchedTok?.tokenStandard || (effectiveNid === "tron" ? "TRC20" : (effectiveNid === "bnb-chain" || effectiveNid === "bsc" ? "BEP20" : effectiveNid === "ethereum" ? "ERC20" : netLabel))).trim();
+      const logoUrl = String(matchedTok?.logo || matchedTok?.logoUrl || matchedTok?.icon || matchedLocalNet?.logo || matchedLocalNet?.logoUrl || matchedLocalNet?.icon || matchedSrvNet?.logo || matchedSrvNet?.logoUrl || matchedSrvNet?.icon || matchedCombined?.logo || matchedCombined?.icon || "").trim();
+      return { networkId: effectiveNid, networkName: netLabel, fullTokenName, standardLabel, logoUrl, isEvm, address: resolvedAddr, matchedTok, matchedCombined };
+    }
+    function copyReceiveAddrText(addrText, btnEl) {
+      const val = String(addrText || "").trim();
+      if (!val) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(val).catch(() => {});
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = val; document.body.appendChild(ta); ta.select();
+        try { document.execCommand("copy"); } catch (_) {}
+        document.body.removeChild(ta);
+      }
+      if (btnEl) {
+        const prev = btnEl.textContent;
+        btnEl.textContent = "Copied";
+        setTimeout(() => { btnEl.textContent = prev || "Copy"; }, 1200);
+      }
+    }
+    function buildReceiveLogoHtml(sym, logoUrl, nid) {
+      const s = String(sym || nid || "?").trim().toUpperCase();
+      const code3 = s.slice(0, 3);
+      const palette = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#06b6d4", "#f97316"];
+      let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+      const col = palette[h % palette.length];
+      const safeUrl = String(logoUrl || "").trim();
+      const textBox = "<div style=\"width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:" + col + "22;color:" + col + ";font-weight:800;font-size:10px;\">" + escapeHtml(code3) + "</div>";
+      if (safeUrl && (/^(https?:\/|\/|\.|data:image\/)/.test(safeUrl))) {
+        return "<div style=\"width:32px;height:32px;border-radius:10px;border:1px solid " + col + "55;overflow:hidden;flex-shrink:0;position:relative;background:" + col + "14;\"><img src=\"" + escapeHtml(safeUrl) + "\" alt=\"" + escapeHtml(code3) + "\" style=\"width:100%;height:100%;object-fit:cover;display:block;position:relative;z-index:2;\" onerror=\"this.remove();\" /><div style=\"position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:" + col + "22;color:" + col + ";font-weight:800;font-size:10px;z-index:1;\">" + escapeHtml(code3) + "</div></div>";
+      }
+      return "<div style=\"width:32px;height:32px;border-radius:10px;border:1px solid " + col + "55;overflow:hidden;flex-shrink:0;\">" + textBox + "</div>";
+    }
+    function getCoinRankPriority(nid, sym, title, fallbackIdx) {
+      const id = String(nid || "").toLowerCase();
+      const s = String(sym || "").toUpperCase();
+      const t = String(title || "").toLowerCase();
+      const topRank = {
+        "bitcoin": 1, "btc": 1,
+        "ethereum": 2, "eth": 2,
+        "bnb-chain": 3, "bsc": 3, "bnb": 3,
+        "solana": 4, "sol": 4,
+        "ripple": 5, "xrp": 5,
+        "dogecoin": 6, "doge": 6,
+        "cardano": 7, "ada": 7,
+        "tron": 8, "trx": 8,
+        "toncoin": 9, "ton": 9,
+        "avalanche-c-chain": 10, "avalanche": 10, "avax": 10,
+        "polkadot": 11, "dot": 11,
+        "polygon": 12, "pol": 12,
+        "chainlink": 13, "link": 13,
+        "litecoin": 14, "ltc": 14,
+        "bitcoin-cash": 15, "bch": 15,
+        "sui": 16, "stellar": 17, "xlm": 17, "hedera": 18, "hbar": 18,
+        "near-protocol": 19, "near": 19, "aptos": 20, "apt": 20,
+        "internet-computer": 21, "icp": 21, "cronos": 22, "cro": 22,
+        "cosmos-hub": 23, "atom": 23, "arbitrum-one": 24, "arb": 24,
+        "optimism": 25, "op": 25, "filecoin": 26, "fil": 26,
+        "injective": 27, "inj": 27, "kaspa": 28, "kas": 28,
+        "monero": 29, "xmr": 29, "zcash": 30, "zec": 30,
+        "algorand": 31, "algo": 31, "vechain": 32, "vet": 32,
+        "fantom": 33, "ftm": 33, "dimex-chain": 34, "dmx": 34, "dmxc": 34
+      };
+      if (t.includes("usdt (bep20)")) return 3.2;
+      if (t.includes("usdt (trc20)")) return 8.2;
+      if (t.includes("usdc")) return 2.5;
+      if (topRank[id] !== undefined) return topRank[id];
+      if (topRank[s] !== undefined) return topRank[s];
+      return 100 + fallbackIdx;
+    }
     async function renderReceiveList() {
       const q = (document.getElementById("receive-search-input")?.value || "").trim().toLowerCase();
       const w = typeof getActiveWallet === "function" ? getActiveWallet() : null;
       const { nets, toks } = await fetchServerReceiveCatalog();
-      const netMap = new Map(nets.map((n) => [String(n.id || n.networkId || "").toLowerCase(), n]));
-
-      let list = nets.map((n) => {
-        const addr = n.receiveAddress || n.address || w?.evmMasterAddress || "";
-        return {
-          networkId: n.id || n.networkId,
-          symbol: n.symbol || "",
-          name: n.name || n.id || "",
-          address: addr,
-          balance: Number(n.balance || 0),
-          usdRate: Number(n.priceUsd || n.price_usd || 0)
-        };
-      });
-
-      if (toks.length) {
-        const tokRows = toks.map((t) => {
-          const nid = String(t.networkId || t.network_id || "ethereum").toLowerCase();
-          const pNet = netMap.get(nid);
-          const addr = t.receiveAddress || t.address || pNet?.receiveAddress || pNet?.address || w?.evmMasterAddress || "";
-          return {
-            networkId: nid,
-            symbol: t.symbol || "",
-            name: `${t.name || t.symbol || "Token"} (${pNet?.name || nid})`,
-            address: addr,
-            balance: Number(t.balance || 0),
-            usdRate: Number(t.priceUsd || t.price_usd || 0)
-          };
-        });
-        list = [...list, ...tokRows];
+      const rankedItems = nets.map((n, idx) => {
+        const nid = String(n.id || n.networkId || n.network_id || "").trim().toLowerCase();
+        const sym = String(n.symbol || "").trim().toUpperCase();
+        const info = resolveAssetNetworkInfo(nid, sym, nets, toks, w);
+        const title = String(n.name || info.networkName || nid || sym).trim();
+        const rankVal = Number(n.rank ?? n.marketCapRank ?? n.market_cap_rank ?? (idx + 1));
+        return { rank: Number.isFinite(rankVal) && rankVal > 0 ? rankVal : (idx + 1), orderIdx: idx, networkId: nid, symbol: sym, title, logoUrl: info.logoUrl, searchText: title + " " + sym + " " + nid, address: info.address, isEvm: info.isEvm };
+      }).filter((it) => Boolean(it.address)).sort((a, b) => a.rank !== b.rank ? a.rank - b.rank : a.orderIdx - b.orderIdx);
+      const stableOrder = [
+        { sym: "USDT", nid: "bnb-chain", label: "USDT (BEP20)", afterRank: 2.1 },
+        { sym: "USDT", nid: "tron", label: "USDT (TRC20)", afterRank: 2.2 },
+        { sym: "USDC", nid: "ethereum", label: "USDC (ERC20)", afterRank: 3.1 }
+      ];
+      const seenKeys = new Set(rankedItems.map((x) => x.networkId + ":" + x.symbol));
+      const merged = [...rankedItems];
+      for (const st of stableOrder) {
+        const info = resolveAssetNetworkInfo(st.nid, st.sym, nets, toks, w);
+        const k = st.networkId + ":" + st.sym;
+        if (info.address && !seenKeys.has(k)) {
+          seenKeys.add(k);
+          merged.push({ rank: st.afterRank, orderIdx: 999, networkId: st.nid, symbol: st.sym, title: st.label, logoUrl: info.logoUrl, searchText: st.label + " " + st.sym + " " + st.nid, address: info.address, isEvm: info.isEvm });
+        }
       }
-
-      if (!list.length && Array.isArray(w?.receiveAddresses)) {
-        list = w.receiveAddresses;
-      }
-
-      const filtered = list.filter(
-        (a) => !q || String(a.name || "").toLowerCase().includes(q) || String(a.symbol || "").toLowerCase().includes(q) || String(a.networkId || "").toLowerCase().includes(q)
-      );
-
+      merged.sort((a, b) => a.rank !== b.rank ? a.rank - b.rank : a.orderIdx - b.orderIdx);
+      const final100 = merged.slice(0, 100);
+      const filtered = final100.filter((a) => !q || String(a.searchText || "").toLowerCase().includes(q));
       const wrap = document.getElementById("receive-asset-list");
       if (!wrap) return;
-      if (!filtered.length) {
-        wrap.innerHTML = `<div class="card" style="text-align:center;color:var(--text-sub);font-size:13px;">No matching networks.</div>`;
-        return;
-      }
-
-      wrap.innerHTML = filtered
-        .map(
-          (a) => `
-          <div class="coin-row" onclick="openReceiveForAsset('${escapeHtml(a.networkId)}', '${escapeHtml(a.symbol)}', '${escapeHtml(a.address)}')">
-            <div class="coin-left">
-              <div class="coin-avatar">${escapeHtml(String(a.symbol || "").slice(0, 3))}</div>
-              <div>
-                <div class="coin-name">${escapeHtml(a.symbol)} (${escapeHtml(a.name)})</div>
-                <div class="coin-meta">${a.address ? escapeHtml(String(a.address).slice(0, 18)) + "..." : ""}</div>
-              </div>
-            </div>
-            <div class="coin-right">
-              <div class="coin-bal">${Number(a.balance || 0)}</div>
-              <div class="coin-fiat">${Number(a.usdRate || 0) > 0 ? escapeHtml(formatFiatFromUsd(Number(a.balance || 0) * Number(a.usdRate || 0))) : "₹0"}</div>
-            </div>
-          </div>
-        `
-        )
-        .join("");
+      if (!filtered.length) { wrap.innerHTML = "<div class=\"card\" style=\"text-align:center;color:var(--text-sub);font-size:12px;\">No matching networks.</div>"; return; }
+      wrap.innerHTML = filtered.map((a) => {
+        const safeAddr = String(a.address || "").trim();
+        const logoHtml = buildReceiveLogoHtml(a.symbol, a.logoUrl, a.networkId);
+        return "<div class=\"card\" style=\"display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;margin-bottom:8px;\">" +
+          "<div style=\"display:flex;align-items:center;gap:10px;min-width:0;flex:1;cursor:pointer;\" onclick=\"openReceiveForAsset('" + escapeHtml(a.networkId) + "', '" + escapeHtml(a.symbol) + "', '" + escapeHtml(safeAddr) + "')\">" +
+            logoHtml +
+            "<div style=\"min-width:0;flex:1;\">" +
+              "<div style=\"font-weight:700;font-size:12.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;\">" + escapeHtml(a.title) + "</div>" +
+              "<div style=\"font-size:10.5px;line-height:1.35;word-break:break-all;opacity:0.8;margin-top:2px;\">" + escapeHtml(safeAddr) + "</div>" +
+            "</div>" +
+          "</div>" +
+          "<div style=\"display:flex;align-items:center;gap:6px;flex-shrink:0;\">" +
+            "<button type=\"button\" onclick=\"event.stopPropagation();copyReceiveAddrText('" + escapeHtml(safeAddr) + "', this)\" style=\"padding:5px 9px;border-radius:7px;font-weight:700;font-size:11px;cursor:pointer;background:rgba(59,130,246,0.16);color:#93c5fd;border:1px solid rgba(59,130,246,0.35);\">Copy</button>" +
+            "<button type=\"button\" title=\"QR\" onclick=\"event.stopPropagation();openReceiveForAsset('" + escapeHtml(a.networkId) + "', '" + escapeHtml(a.symbol) + "', '" + escapeHtml(safeAddr) + "')\" style=\"padding:5px 8px;border-radius:7px;font-weight:700;font-size:11px;cursor:pointer;background:rgba(16,185,129,0.16);color:#6ee7b7;border:1px solid rgba(16,185,129,0.35);\">QR</button>" +
+          "</div>" +
+        "</div>";
+      }).join("");
     }
-
     async function openReceiveForAsset(networkId, symbol, directAddr = "") {
       const w = typeof getActiveWallet === "function" ? getActiveWallet() : null;
       if (!w) return;
       const { nets, toks } = await fetchServerReceiveCatalog();
-      const nid = String(networkId || "").toLowerCase();
-      const sym = String(symbol || "").toUpperCase();
-      const matchedNet = nets.find((n) => String(n.id || n.networkId || "").toLowerCase() === nid);
-      const matchedTok = toks.find((t) => String(t.symbol || "").toUpperCase() === sym && String(t.networkId || t.network_id || nid).toLowerCase() === nid);
-      const fallbackAsset = typeof getCombinedAssets === "function"
-        ? getCombinedAssets().find((a) => String(a.networkId || "").toLowerCase() === nid && String(a.symbol || "").toUpperCase() === sym)
-        : null;
-
-      const addr = directAddr || matchedTok?.receiveAddress || matchedTok?.address || matchedNet?.receiveAddress || matchedNet?.address || fallbackAsset?.address || w.evmMasterAddress;
-      const netLabel = matchedNet?.name || fallbackAsset?.networkName || networkId;
-
-      state.selectedReceiveAsset = { symbol, networkName: netLabel, address: addr };
+      const sym = String(symbol || "").trim().toUpperCase();
+      const info = resolveAssetNetworkInfo(networkId, sym, nets, toks, w);
+      const cleanDirect = sanitizeReceiveAddress(directAddr, w, info.networkId, info.isEvm);
+      const addr = info.isEvm ? String(w.evmMasterAddress || cleanDirect || info.address || "").trim() : String(cleanDirect || info.address || "").trim();
+      const netLabel = info.networkName || networkId;
+      const fullBadge = info.fullTokenName && info.fullTokenName.toUpperCase() !== sym ? (info.fullTokenName + " (" + sym + ") · " + netLabel) : (sym + " · " + netLabel);
+      const scopedText = info.fullTokenName && info.fullTokenName.toUpperCase() !== sym ? (info.fullTokenName + " [" + info.standardLabel + "] on " + netLabel) : (sym + " on " + netLabel);
+      state.selectedReceiveAsset = { symbol: sym, networkId: info.networkId, networkName: netLabel, fullTokenName: info.fullTokenName, address: addr };
       const wNameEl = document.getElementById("qr-wallet-name");
       const badgeEl = document.getElementById("qr-asset-badge");
       const addrEl = document.getElementById("qr-full-address");
       const netEl = document.getElementById("qr-scoped-net");
       if (wNameEl) wNameEl.textContent = w.customerName || w.walletId;
-      if (badgeEl) badgeEl.textContent = `${symbol} (${netLabel})`;
+      if (badgeEl) badgeEl.textContent = fullBadge;
       if (addrEl) addrEl.textContent = addr;
-      if (netEl) netEl.textContent = `${symbol} (${netLabel})`;
+      if (netEl) netEl.textContent = scopedText;
       renderSimpleQrMatrix("qr-svg-holder", String(addr || ""));
       showScreen("screen-receive-qr");
     }
-
+    function buildRealQrMatrix(rawText) {
+      const str = String(rawText || "");
+      const bytes = [];
+      for (let i = 0; i < str.length; i++) {
+        const code = str.charCodeAt(i);
+        if (code < 0x80) bytes.push(code);
+        else if (code < 0x800) { bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f)); }
+        else { bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f)); }
+      }
+      const caps = [
+        { ver: 1, dataCap: 19, ecLen: 7,  align: [] },
+        { ver: 2, dataCap: 34, ecLen: 10, align: [6, 18] },
+        { ver: 3, dataCap: 55, ecLen: 15, align: [6, 22] },
+        { ver: 4, dataCap: 80, ecLen: 20, align: [6, 26] },
+        { ver: 5, dataCap: 108, ecLen: 26, align: [6, 30] },
+        { ver: 6, dataCap: 136, ecLen: 18, align: [6, 34] },
+        { ver: 7, dataCap: 156, ecLen: 20, align: [6, 22, 38] },
+        { ver: 8, dataCap: 194, ecLen: 24, align: [6, 24, 42] },
+        { ver: 9, dataCap: 232, ecLen: 30, align: [6, 26, 46] },
+        { ver: 10, dataCap: 274, ecLen: 18, align: [6, 28, 50] }
+      ];
+      const chosen = caps.find((c) => bytes.length <= c.dataCap) || caps[caps.length - 1];
+      const ver = chosen.ver;
+      const size = ver * 4 + 17;
+      const ccBits = ver < 10 ? 8 : 16;
+      const bits = [];
+      const pushBits = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+      pushBits(0x4, 4);
+      pushBits(bytes.length, ccBits);
+      for (let i = 0; i < bytes.length; i++) pushBits(bytes[i], 8);
+      const totalDataBits = chosen.dataCap * 8;
+      const termLen = Math.min(4, Math.max(0, totalDataBits - bits.length));
+      pushBits(0, termLen);
+      while (bits.length % 8 !== 0) bits.push(0);
+      const dataCodewords = [];
+      for (let i = 0; i < bits.length && dataCodewords.length < chosen.dataCap; i += 8) {
+        let b = 0; for (let j = 0; j < 8; j++) b = (b << 1) | (bits[i + j] || 0);
+        dataCodewords.push(b);
+      }
+      const pads = [0xec, 0x11];
+      let pIdx = 0;
+      while (dataCodewords.length < chosen.dataCap) {
+        dataCodewords.push(pads[pIdx % 2]);
+        pIdx++;
+      }
+      const gfExp = new Array(512).fill(0);
+      const gfLog = new Array(256).fill(0);
+      let x = 1;
+      for (let i = 0; i < 255; i++) {
+        gfExp[i] = x;
+        gfLog[x] = i;
+        x <<= 1;
+        if (x & 0x100) x ^= 0x11d;
+      }
+      for (let i = 255; i < 512; i++) gfExp[i] = gfExp[i - 255];
+      const gfMul = (a, b) => (a === 0 || b === 0) ? 0 : gfExp[(gfLog[a] + gfLog[b]) % 255];
+      let gen = [1];
+      for (let i = 0; i < chosen.ecLen; i++) {
+        const next = new Array(gen.length + 1).fill(0);
+        const root = gfExp[i];
+        for (let j = 0; j < gen.length; j++) {
+          next[j] ^= gen[j];
+          next[j + 1] ^= gfMul(gen[j], root);
+        }
+        gen = next;
+      }
+      const calcEc = (msgArr) => {
+        const ecc = new Array(chosen.ecLen).fill(0);
+        for (let i = 0; i < msgArr.length; i++) {
+          const factor = msgArr[i] ^ ecc[0];
+          ecc.shift();
+          ecc.push(0);
+          for (let j = 0; j < chosen.ecLen; j++) {
+            ecc[j] ^= gfMul(gen[j + 1], factor);
+          }
+        }
+        return ecc;
+      };
+      const numBlocks = ver === 6 ? 2 : (ver === 10 ? 4 : 1);
+      const shortLen = Math.floor(dataCodewords.length / numBlocks);
+      const longCount = dataCodewords.length % numBlocks;
+      const dBlocks = [];
+      const eBlocks = [];
+      let cursor = 0;
+      for (let b = 0; b < numBlocks; b++) {
+        const len = shortLen + (b >= numBlocks - longCount ? 1 : 0);
+        const blk = dataCodewords.slice(cursor, cursor + len);
+        cursor += len;
+        dBlocks.push(blk);
+        eBlocks.push(calcEc(blk));
+      }
+      const streamBytes = [];
+      const maxD = Math.max(...dBlocks.map((b) => b.length));
+      for (let i = 0; i < maxD; i++) for (let b = 0; b < numBlocks; b++) if (i < dBlocks[b].length) streamBytes.push(dBlocks[b][i]);
+      for (let i = 0; i < chosen.ecLen; i++) for (let b = 0; b < numBlocks; b++) streamBytes.push(eBlocks[b][i]);
+      const remBits = ver === 2 ? 7 : ((ver >= 3 && ver <= 6) ? 7 : 0);
+      const allBits = [];
+      for (let i = 0; i < streamBytes.length; i++) for (let j = 7; j >= 0; j--) allBits.push((streamBytes[i] >>> j) & 1);
+      for (let i = 0; i < remBits; i++) allBits.push(0);
+      const grid = Array.from({ length: size }, () => new Array(size).fill(null));
+      const reserved = Array.from({ length: size }, () => new Array(size).fill(false));
+      const placeFinder = (r0, c0) => {
+        for (let r = -1; r <= 7; r++) {
+          for (let c = -1; c <= 7; c++) {
+            const rr = r0 + r, cc = c0 + c;
+            if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue;
+            const inBox = r >= 0 && r <= 6 && c >= 0 && c <= 6;
+            const border = r === 0 || r === 6 || c === 0 || c === 6;
+            const center = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+            grid[rr][cc] = (inBox && (border || center)) ? 1 : 0;
+            reserved[rr][cc] = true;
+          }
+        }
+      };
+      placeFinder(0, 0);
+      placeFinder(0, size - 7);
+      placeFinder(size - 7, 0);
+      const placeAlign = (r0, c0) => {
+        for (let r = -2; r <= 2; r++) {
+          for (let c = -2; c <= 2; c++) {
+            const rr = r0 + r, cc = c0 + c;
+            if (rr < 0 || rr >= size || cc < 0 || cc >= size || reserved[rr][cc]) continue;
+            const isDark = Math.abs(r) === 2 || Math.abs(c) === 2 || (r === 0 && c === 0);
+            grid[rr][cc] = isDark ? 1 : 0;
+            reserved[rr][cc] = true;
+          }
+        }
+      };
+      const coords = chosen.align;
+      for (let i = 0; i < coords.length; i++) {
+        for (let j = 0; j < coords.length; j++) {
+          const r0 = coords[i], c0 = coords[j];
+          if ((r0 < 9 && c0 < 9) || (r0 < 9 && c0 > size - 10) || (r0 > size - 10 && c0 < 9)) continue;
+          placeAlign(r0, c0);
+        }
+      }
+      for (let k = 8; k < size - 8; k++) {
+        if (!reserved[6][k]) { grid[6][k] = (k % 2 === 0) ? 1 : 0; reserved[6][k] = true; }
+        if (!reserved[k][6]) { grid[k][6] = (k % 2 === 0) ? 1 : 0; reserved[k][6] = true; }
+      }
+      grid[size - 8][8] = 1;
+      reserved[size - 8][8] = true;
+      for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) if (r < size && c < size) reserved[r][c] = true;
+      for (let c = size - 8; c < size; c++) reserved[8][c] = true;
+      for (let r = size - 7; r < size; r++) reserved[r][8] = true;
+      let bitIdx = 0;
+      let up = true;
+      for (let c = size - 1; c >= 1; c -= 2) {
+        if (c === 6) c = 5;
+        for (let step = 0; step < size; step++) {
+          const r = up ? (size - 1 - step) : step;
+          for (let dx = 0; dx < 2; dx++) {
+            const cc = c - dx;
+            if (!reserved[r][cc]) {
+              grid[r][cc] = bitIdx < allBits.length ? allBits[bitIdx++] : 0;
+            }
+          }
+        }
+        up = !up;
+      }
+      const maskFn = (maskId, r, c) => {
+        if (maskId === 0) return (r + c) % 2 === 0;
+        if (maskId === 1) return r % 2 === 0;
+        if (maskId === 2) return c % 3 === 0;
+        if (maskId === 3) return (r + c) % 3 === 0;
+        if (maskId === 4) return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0;
+        if (maskId === 5) return ((r * c) % 2) + ((r * c) % 3) === 0;
+        if (maskId === 6) return (((r * c) % 2) + ((r * c) % 3)) % 2 === 0;
+        return (((r + c) % 2) + ((r * c) % 3)) % 2 === 0;
+      };
+      const applyMask = (mId) => {
+        const out = grid.map((row) => row.slice());
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (!reserved[r][c] && maskFn(mId, r, c)) out[r][c] ^= 1;
+          }
+        }
+        const fmtBase = (0b01 << 3) | mId;
+        let rem = fmtBase << 10;
+        const poly = 0b10100110111;
+        for (let i = 14; i >= 10; i--) if ((rem >>> i) & 1) rem ^= poly << (i - 10);
+        const fmtCode = ((fmtBase << 10) | rem) ^ 0b101010000010010;
+        const fBits = [];
+        for (let i = 14; i >= 0; i--) fBits.push((fmtCode >>> i) & 1);
+        const hCoords1 = [[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+        for (let i = 0; i < 15; i++) { const [rr, cc] = hCoords1[i]; out[rr][cc] = fBits[i]; }
+        for (let i = 0; i < 7; i++) out[size - 1 - i][8] = fBits[i];
+        for (let i = 7; i < 15; i++) out[8][size - 15 + i] = fBits[i];
+        return out;
+      };
+      let bestGrid = applyMask(0);
+      let bestPenalty = Infinity;
+      for (let m = 0; m < 8; m++) {
+        const cand = applyMask(m);
+        let pen = 0;
+        for (let r = 0; r < size; r++) {
+          let runR = 1, runC = 1;
+          for (let c = 1; c < size; c++) {
+            if (cand[r][c] === cand[r][c - 1]) runR++; else { if (runR >= 5) pen += runR - 2; runR = 1; }
+            if (cand[c][r] === cand[c - 1][r]) runC++; else { if (runC >= 5) pen += runC - 2; runC = 1; }
+          }
+          if (runR >= 5) pen += runR - 2;
+          if (runC >= 5) pen += runC - 2;
+        }
+        for (let r = 0; r < size - 1; r++) {
+          for (let c = 0; c < size - 1; c++) {
+            const v = cand[r][c];
+            if (v === cand[r][c + 1] && v === cand[r + 1][c] && v === cand[r + 1][c + 1]) pen += 3;
+          }
+        }
+        if (pen < bestPenalty) { bestPenalty = pen; bestGrid = cand; }
+      }
+      return { size, matrix: bestGrid };
+    }
     function renderSimpleQrMatrix(holderId, text) {
       const holder = document.getElementById(holderId);
       if (!holder) return;
-      const safeText = String(text || "");
-      const size = 21;
-      let hash = 2166136261;
-      for (let i = 0; i < safeText.length; i++) {
-        hash ^= safeText.charCodeAt(i);
-        hash = Math.imul(hash, 16777619);
-      }
-      let rects = "";
-      for (let r = 0; r < size; r++) {
-        for (let c = 0; c < size; c++) {
-          const isFinder =
-            (r < 7 && c < 7) ||
-            (r < 7 && c >= size - 7) ||
-            (r >= size - 7 && c < 7);
-          let dark = false;
-          if (isFinder) {
-            const lr = r < 7 ? r : r - (size - 7);
-            const lc = c < 7 ? c : c - (size - 7);
-            dark = lr === 0 || lr === 6 || lc === 0 || lc === 6 || (lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4);
-          } else {
-            const bit = ((hash >>> ((r * size + c) % 24)) ^ (r * 31 + c * 17)) & 1;
-            dark = bit === 1;
-          }
-          if (dark) {
-            rects += `<rect x="${c}" y="${r}" width="1" height="1" fill="#000000" />`;
+      const val = String(text || "").trim();
+      if (!val) { holder.innerHTML = ""; return; }
+      try {
+        const { size, matrix } = buildRealQrMatrix(val);
+        const pad = 4;
+        const total = size + pad * 2;
+        let rects = `<rect x="0" y="0" width="${total}" height="${total}" fill="#ffffff" />`;
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (matrix[r][c]) {
+              rects += `<rect x="${c + pad}" y="${r + pad}" width="1" height="1" fill="#000000" />`;
+            }
           }
         }
+        holder.style.background = "#ffffff";
+        holder.style.padding = "8px";
+        holder.innerHTML = `<svg viewBox="0 0 ${total} ${total}" width="100%" height="100%" shape-rendering="crispEdges">${rects}</svg>`;
+      } catch (e) {
+        holder.innerHTML = "";
       }
-      holder.innerHTML = `<svg viewBox="0 0 ${size} ${size}" width="100%" height="100%" shape-rendering="crispEdges">${rects}</svg>`;
     }
-
     function copyReceiveAddress() {
       const addr = state.selectedReceiveAsset?.address;
       if (!addr) return;
@@ -5287,22 +5672,39 @@
     function openModal(htmlContent) {
       const sheet = document.getElementById("modal-sheet");
       const bd = document.getElementById("modal-backdrop");
-      if (sheet) sheet.innerHTML = htmlContent;
+      if (sheet) {
+        sheet.innerHTML = htmlContent;
+        sheet.style.display = "block";
+        sheet.style.visibility = "visible";
+        sheet.style.opacity = "1";
+        sheet.style.pointerEvents = "auto";
+        sheet.scrollTop = 0;
+      }
       if (bd) {
-        bd.style.display = "";
-        bd.style.visibility = "";
+        bd.style.display = "flex";
+        bd.style.visibility = "visible";
+        bd.style.opacity = "1";
+        bd.style.pointerEvents = "auto";
+        bd.style.zIndex = "9500";
         bd.classList.add("open");
       }
     }
 
     function closeModal() {
-      document.getElementById("modal-backdrop").classList.remove("open");
+      const sheet = document.getElementById("modal-sheet");
+      const bd = document.getElementById("modal-backdrop");
+      if (bd) {
+        bd.classList.remove("open");
+        bd.style.display = "none";
+      }
+      if (sheet) {
+        sheet.innerHTML = "";
+      }
     }
 
     function handleBackdropClick(e) {
-      if (e.target.id === "modal-backdrop") closeModal();
+      if (e && e.target && e.target.id === "modal-backdrop") closeModal();
     }
-
     async function bootstrapApp() {
       applyTheme(state.theme);
       injectExplorerSearchBoxIntoExploreTab();
