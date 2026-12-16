@@ -739,7 +739,14 @@
       padding: 10px;
       font-size: 11px;
     }
-  </style>
+  
+/* __DIMEX_SCREEN_ISOLATION_GUARD__ */
+.screen { display: none !important; }
+.screen.active { display: block !important; }
+
+/* __DIMEX_CRYSTAL_TX_MODAL_THEME__ */
+#modal-backdrop.open .modal-card { border: 1px solid rgba(251, 113, 133, 0.36); background: linear-gradient(160deg, rgba(44, 11, 24, 0.96), rgba(15, 23, 42, 0.97)); box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 228, 230, 0.16); }
+</style>
 <style id="dimex-matte-black-override">
       :root,
       html[data-theme="dark"],
@@ -843,6 +850,29 @@
         border-top: 1px solid #22252a !important;
       }
     </style>
+
+<script>
+window.__dimexFormatAmt = function(val, maxDec) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return String(val ?? "0");
+  const d = typeof maxDec === "number" ? maxDec : 4;
+  const fixed = n.toFixed(Math.min(Math.max(d, 0), 8));
+  return fixed.replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "");
+};
+</script>
+
+
+<style id="dimex-clean-ux-fix">
+  .asset-row, .wallet-asset-item, [class*="asset"] {
+    gap: 10px;
+  }
+  .asset-row > div, .wallet-asset-item > div {
+    min-width: 0;
+  }
+</style>
+
+
+
 </head>
 <body>
   <div id="toast" class="toast"></div>
@@ -1424,31 +1454,49 @@
         <span style="width: 38px;"></span>
       </div>
 
-      <div class="card" style="display: flex; justify-content: space-between; align-items: center;">
-        <div>
-          <div id="send-form-asset-title" style="font-weight: 700;">BNB (BEP20)</div>
-          <div id="send-form-net-name" style="font-size: 12px; color: var(--text-sub);">BNB Chain</div>
+      <div class="card" style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+        <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+          <div style="width: 38px; height: 38px; border-radius: 999px; background: rgba(30, 41, 59, 0.9); border: 1px solid rgba(148, 163, 184, 0.25); display: flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden;">
+            <img id="send-form-coin-logo" src="" alt="" style="width: 28px; height: 28px; object-fit: contain;" onerror="this.style.display='none'" />
+          </div>
+          <div style="min-width: 0;">
+            <div id="send-form-asset-title" style="font-weight: 700;">BNB (BEP20)</div>
+            <div id="send-form-net-name" style="font-size: 12px; color: var(--text-sub);">BNB Chain</div>
+          </div>
         </div>
-        <div id="send-form-avail" style="font-size: 12px; color: var(--text-sub);">Avail: 0</div>
+        <div id="send-form-avail" style="font-size: 12px; color: var(--text-sub); white-space: nowrap;">Avail: 0</div>
       </div>
 
-      <div class="section-title">To</div>
-      <div style="display: flex; gap: 8px; margin-bottom: 10px;">
-        <input id="send-to-address" class="input-box" placeholder="Enter recipient address" />
-        <button class="filter-pill-btn" onclick="pasteToSendAddress()">Paste</button>
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px;">
+        <div class="section-title" style="margin: 0;">To</div>
+        <button type="button" id="dimex-wallet-pill-btn" onclick="window.__dimexOpenWalletSwitcher()" style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(30, 41, 59, 0.85); color: #e2e8f0; font-size: 11.5px; font-weight: 700; cursor: pointer;">
+          <span id="dimex-wallet-pill-label">Wallets</span>
+          <span style="opacity: 0.75;">▾</span>
+        </button>
       </div>
-
-      <div class="warn-box">
-        Please ensure that the recipient address supports the <strong id="send-warn-net">selected</strong> network. Send fee: <strong>0.25%</strong>.
+      <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 14px; background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 12px; padding: 6px 8px 6px 12px;">
+        <input id="send-to-address" class="input-box" style="flex: 1; min-width: 0; border: none; background: transparent; padding: 6px 4px;" placeholder="Enter the address" />
+        <button type="button" style="flex-shrink: 0; white-space: nowrap; border: none; background: transparent; color: #34d399; font-weight: 700; font-size: 13px; padding: 4px 6px; cursor: pointer;" onclick="pasteToSendAddress()">Paste</button>
+        <button type="button" title="Scan" aria-label="Scan" style="flex-shrink: 0; width: 30px; height: 30px; border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(30, 41, 59, 0.8); color: #e2e8f0; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;" onclick="window.__dimexQuickAutoScan()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h3"/><path d="M20 7V4h-3"/><path d="M4 17v3h3"/><path d="M20 17v3h-3"/><line x1="7" y1="12" x2="17" y2="12"/></svg>
+        </button>
       </div>
 
       <div class="section-title">Amount</div>
-      <div style="display: flex; gap: 8px; margin-bottom: 16px;">
-        <input id="send-amount-input" class="input-box" type="number" step="any" placeholder="0.00" />
-        <button class="filter-pill-btn" onclick="fillSendMax()">Max</button>
+      <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px; background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 12px; padding: 6px 10px 6px 12px;">
+        <input id="send-amount-input" class="input-box" style="flex: 1; min-width: 0; border: none; background: transparent; padding: 6px 4px;" type="number" step="any" placeholder="0.00" oninput="if(typeof window.__dimexSyncSendFromCoin==='function')window.__dimexSyncSendFromCoin(); if(typeof window.__dimexCheckSendAmountWarning==='function')window.__dimexCheckSendAmountWarning();" />
+        <button type="button" style="flex-shrink: 0; white-space: nowrap; border: 1px solid rgba(148, 163, 184, 0.35); background: rgba(30, 41, 59, 0.9); color: #f8fafc; font-weight: 700; font-size: 12px; padding: 5px 10px; border-radius: 9px; cursor: pointer;" onclick="fillSendMax()">Max</button>
+        <span id="send-coin-badge" style="flex-shrink: 0; white-space: nowrap; font-size: 13px; font-weight: 700; color: #e2e8f0; padding-left: 2px;">DMXC</span>
+      </div>
+        <div id="send-amount-warning" style="display:none; margin:-4px 0 10px; padding:7px 10px; border-radius:9px; background:rgba(190,24,93,0.22); border:1px solid rgba(251,113,133,0.45); color:#fecdd3; font-size:12px; font-weight:600;"></div>
+
+      <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 18px; background: rgba(15, 23, 42, 0.56); border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 12px; padding: 6px 12px;">
+        <span id="send-fiat-prefix" style="flex-shrink: 0; font-size: 13px; color: #94a3b8; font-weight: 600;">~</span>
+        <input id="send-fiat-input" class="input-box" style="flex: 1; min-width: 0; border: none; background: transparent; padding: 6px 4px;" type="number" step="any" placeholder="0.00" oninput="if(typeof window.__dimexSyncSendFromFiat==='function')window.__dimexSyncSendFromFiat()" />
+        <span id="send-fiat-code" style="flex-shrink: 0; white-space: nowrap; font-size: 13px; font-weight: 700; color: #cbd5e1;">INR</span>
       </div>
 
-      <button class="primary-btn" onclick="submitSendWithPinCheck()">Next &amp; Sign</button>
+      <button type="button" id="dimex-send-next-btn" class="primary-btn" style="width: 100%; background: linear-gradient(135deg, rgba(190, 24, 93, 0.42) 0%, rgba(136, 19, 55, 0.58) 100%) !important; border: 1px solid rgba(251, 113, 133, 0.48) !important; box-shadow: 0 8px 24px rgba(136, 19, 55, 0.28), inset 0 1px 0 rgba(255, 228, 230, 0.22) !important; color: #fff1f2 !important; font-weight: 700 !important; border-radius: 14px !important; backdrop-filter: blur(10px);" onclick="submitSendWithPinCheck()">Next</button>
     </section>
 
     <!-- 14. RECEIVE ASSET LIST SCREEN -->
@@ -1791,6 +1839,10 @@
     } else {
       try {
         if (typeof persistClientState === "function") persistClientState();
+      const doneToEl = document.getElementById("send-to-address");
+      const doneAmtEl = document.getElementById("send-amount-input");
+      if (doneToEl) doneToEl.value = "";
+      if (doneAmtEl) doneAmtEl.value = "";
         if (typeof renderWalletHome === "function") renderWalletHome();
       } catch (_) {}
     }
@@ -2488,6 +2540,34 @@
         );
       }
 
+
+    function __syncUnifiedWalletBalances(walletObj) {
+      try {
+        const w = walletObj || (typeof getActiveWallet === "function" ? getActiveWallet() : null);
+        if (!w) return;
+        window.liveBalances = window.liveBalances || {};
+        window.balancesByKey = window.balancesByKey || {};
+        if (Array.isArray(w.receiveAddresses)) {
+          for (const r of w.receiveAddresses) {
+            const sym = String(r.symbol || "").toUpperCase();
+            const nid = String(r.networkId || "").toLowerCase();
+            const num = Number(r.balance ?? 0);
+            const safeVal = Number.isFinite(num) ? num : 0;
+            r.balance = safeVal;
+            if (sym) window.liveBalances[sym] = safeVal;
+            if (nid && sym) {
+              window.balancesByKey[nid + ":" + sym] = safeVal;
+              window.balancesByKey[sym + ":" + nid] = safeVal;
+              window.balancesByKey[nid + "_" + sym] = safeVal;
+            }
+          }
+        }
+        if (typeof __saveWalletScopedState === "function") {
+          __saveWalletScopedState(w);
+        }
+      } catch (_) {}
+    }
+    __syncUnifiedWalletBalances(w);
       // 4) Portfolio valuation across networks + tokens + stocks
       for (const r of w.receiveAddresses) {
         const sym = String(r.symbol || "").toUpperCase();
@@ -2664,6 +2744,164 @@
       renderWalletHome();
       refreshLiveOnChainBalances();
     }
+
+    window.__dimexApplyScannedAddress = function(rawVal) {
+      let clean = String(rawVal || "").trim();
+      const m = clean.match(/0x[a-fA-F0-9]{40}/);
+      if (m) clean = m[0];
+      const addrEl = document.getElementById("send-to-address");
+      if (addrEl) {
+        addrEl.value = clean;
+        addrEl.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      if (typeof closeModal === "function") closeModal();
+      if (clean && typeof showToast === "function") showToast("Address loaded");
+    };
+
+    window.__dimexOpenQrScanModal = function() {
+      if (typeof openModal !== "function") return;
+      openModal(`
+        <h3 style="margin: 0 0 6px;">Scan QR / Address</h3>
+        <p style="margin: 0 0 10px; font-size: 12.5px; color: var(--text-sub);">
+          Paste or enter a scanned wallet address below, or use camera scan if supported.
+        </p>
+        <input id="dimex-qr-manual-input" class="input-box" style="width: 100%; margin-bottom: 10px;" placeholder="0x... or wallet address" />
+        <div id="dimex-qr-camera-area" style="margin-bottom: 10px;"></div>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" class="secondary-btn" style="flex: 1;" onclick="window.__dimexStartQrCamera()">Camera</button>
+          <button type="button" class="primary-btn" style="flex: 1;" onclick="window.__dimexApplyScannedAddress(document.getElementById('dimex-qr-manual-input')?.value || '')">Use Address</button>
+        </div>
+      `);
+    };
+
+    window.__dimexStartQrCamera = async function() {
+      const area = document.getElementById("dimex-qr-camera-area");
+      if (!area) return;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        area.innerHTML = '<div style="font-size:12px; color:#fca5a5;">Camera not available here. Enter address above.</div>';
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+        area.innerHTML = '<video id="dimex-qr-vid" autoplay playsinline style="width:100%; max-height:190px; border-radius:10px; background:#000;"></video>';
+        const vid = document.getElementById("dimex-qr-vid");
+        if (vid) {
+          vid.srcObject = stream;
+          vid.addEventListener("click", () => {
+            try { stream.getTracks().forEach((t) => t.stop()); } catch (_) {}
+          });
+        }
+      } catch (e) {
+        area.innerHTML = '<div style="font-size:12px; color:#fca5a5;">Camera permission denied or unavailable.</div>';
+      }
+    };
+
+    window.__dimexSelectWalletFromSwitcher = function(wid) {
+      if (!wid) return;
+      const list = Array.isArray(state?.wallets) ? state.wallets : [];
+      const found = list.find((item) => String(item.walletId) === String(wid));
+      const targetAddr = String(found?.evmMasterAddress || found?.address || found?.walletAddress || "").trim();
+      const addrEl = document.getElementById("send-to-address");
+      if (addrEl && targetAddr) {
+        addrEl.value = targetAddr;
+        addrEl.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      if (typeof setActiveWallet === "function") setActiveWallet(wid);
+      window.__dimexUpdateWalletPillLabel();
+      if (typeof closeModal === "function") closeModal();
+      if (typeof showToast === "function") {
+        showToast("To: " + (found?.customerName || wid));
+      }
+    };
+
+    window.__dimexUpdateWalletPillLabel = function() {
+      const el = document.getElementById("dimex-wallet-pill-label");
+      const list = Array.isArray(state?.wallets) ? state.wallets : [];
+      const cur = typeof getActiveWallet === "function" ? getActiveWallet() : null;
+      const name = cur?.customerName || cur?.walletId || "Wallet";
+      if (el) el.textContent = list.length > 1 ? (name + " (" + list.length + ")") : name;
+    };
+
+    window.__dimexStopAutoScan = function() {
+      try {
+        if (window.__dimexScanTimer) { clearInterval(window.__dimexScanTimer); window.__dimexScanTimer = null; }
+        if (window.__dimexScanStream) { window.__dimexScanStream.getTracks().forEach((t) => t.stop()); window.__dimexScanStream = null; }
+      } catch (_) {}
+    };
+
+    window.__dimexQuickAutoScan = async function() {
+      window.__dimexStopAutoScan();
+      if (typeof openModal !== "function") return;
+      openModal(`
+        <h3 style="margin: 0 0 6px;">Scan QR</h3>
+        <div id="dimex-auto-scan-box" style="border-radius: 12px; overflow: hidden; background: #000; min-height: 170px; display: flex; align-items: center; justify-content: center; margin-bottom: 10px;">
+          <video id="dimex-auto-scan-video" autoplay playsinline muted style="width: 100%; max-height: 210px; object-fit: cover;"></video>
+        </div>
+        <button type="button" class="secondary-btn" style="width: 100%;" onclick="window.__dimexStopAutoScan(); if(typeof closeModal==='function')closeModal();">Close</button>
+      `);
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+        window.__dimexScanStream = stream;
+        const vid = document.getElementById("dimex-auto-scan-video");
+        if (!vid) return;
+        vid.srcObject = stream;
+        if (typeof BarcodeDetector !== "undefined") {
+          const det = new BarcodeDetector({ formats: ["qr_code"] });
+          window.__dimexScanTimer = setInterval(async () => {
+            try {
+              if (!vid || vid.readyState < 2) return;
+              const codes = await det.detect(vid);
+              const raw = codes && codes[0] && codes[0].rawValue ? String(codes[0].rawValue).trim() : "";
+              if (!raw) return;
+              const m = raw.match(/0x[a-fA-F0-9]{40}/);
+              const addr = m ? m[0] : raw;
+              window.__dimexStopAutoScan();
+              const inp = document.getElementById("send-to-address");
+              if (inp) {
+                inp.value = addr;
+                inp.dispatchEvent(new Event("input", { bubbles: true }));
+              }
+              if (typeof closeModal === "function") closeModal();
+            } catch (_) {}
+          }, 260);
+        }
+      } catch (_) {}
+    };
+
+    window.__dimexOpenWalletSwitcher = function() {
+      if (typeof openModal !== "function") return;
+      const list = Array.isArray(state?.wallets) ? state.wallets : [];
+      const cur = typeof getActiveWallet === "function" ? getActiveWallet() : null;
+      const activeId = String(cur?.walletId || "");
+      const activeAddr = String(cur?.evmMasterAddress || cur?.address || "").toLowerCase();
+      const others = list.filter((w) => {
+        const wid = String(w.walletId || "");
+        const waddr = String(w.evmMasterAddress || w.address || "").toLowerCase();
+        if (activeId && wid === activeId) return false;
+        if (activeAddr && waddr && waddr === activeAddr) return false;
+        return true;
+      });
+      const rows = others.map((w, idx) => {
+        const wName = escapeHtml(w.customerName || w.walletId || ("Wallet " + (idx + 1)));
+        const wId = String(w.walletId || "");
+        const addr = String(w.evmMasterAddress || w.address || "");
+        const shortAddr = addr ? (addr.slice(0, 6) + "..." + addr.slice(-4)) : "No address";
+        return `
+          <button type="button" onclick="window.__dimexSelectWalletFromSwitcher('${escapeHtml(wId)}')" style="width:100%; text-align:left; display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 12px; margin-bottom:8px; border-radius:12px; border:1px solid rgba(148,163,184,0.22); background:rgba(15,23,42,0.75); color:#f8fafc; cursor:pointer;">
+            <div>
+              <div style="font-weight:700; font-size:13px;">#${idx + 1} ${wName}</div>
+              <div style="font-size:11.5px; color:#94a3b8; font-family:monospace;">${escapeHtml(shortAddr)}</div>
+            </div>
+            <span style="font-size:11px; font-weight:700; color:#facc15;">Select</span>
+          </button>
+        `;
+      }).join("");
+      openModal(`
+        <h3 style="margin: 0 0 6px;">Select Wallet (${others.length})</h3>
+        <div style="max-height: 320px; overflow-y: auto;">${rows || '<div style="font-size:12.5px; color:var(--text-sub);">No other wallets</div>'}</div>
+      `);
+    };
 
     function syncWalletHeaders() {
       const w = getActiveWallet();
@@ -3042,7 +3280,12 @@
       openPinUnlockModalForWallet(w.walletId);
     }
 
+    window.__dimexPinVerifiedSession = window.__dimexPinVerifiedSession || {};
     function openPinUnlockModalForWallet(walletId, onDone) {
+      try {
+        const wid = typeof arguments[0] === "string" && arguments[0] ? arguments[0] : (typeof getActiveWallet === "function" && getActiveWallet()?.walletId) || "default";
+        if (window.__dimexPinVerifiedSession && window.__dimexPinVerifiedSession[wid]) return;
+      } catch (_) {}
       const w = state.wallets.find((item) => item.walletId === walletId);
       if (!w) return;
 
@@ -3076,20 +3319,32 @@
     }
 
     function require6DigitPinForTransaction(onVerified, onCancel) {
-      const w = getActiveWallet();
+      const w = typeof getActiveWallet === "function" ? getActiveWallet() : null;
+      try {
+        const wid = w?.walletId || "default";
+        if (window.__dimexPinVerifiedSession && window.__dimexPinVerifiedSession[wid]) {
+          if (typeof onVerified === "function") return onVerified(window.__lastVerifiedTxPin || "");
+        }
+      } catch (_) {}
       if (!w) {
-        showToast("No active wallet found");
+        if (typeof showToast === "function") showToast("No active wallet found");
         if (typeof onCancel === "function") onCancel();
         return;
       }
-      const savedPin = state.pinByWallet[w.walletId];
+      const savedPin = state.pinByWallet && state.pinByWallet[w.walletId];
       if (!savedPin) {
         state.pendingWalletRecord = w;
-        goToSet6DigitPin();
-        showToast("Set your 6-digit password first");
+        if (typeof goToSet6DigitPin === "function") goToSet6DigitPin();
+        if (typeof showToast === "function") showToast("Set your 6-digit password first");
         if (typeof onCancel === "function") onCancel();
         return;
       }
+
+      window.__onTxPinVerified = (verifiedCode) => {
+        const pinVal = verifiedCode || window.__lastVerifiedTxPin || "";
+        if (typeof closeModal === "function") closeModal();
+        if (typeof onVerified === "function") return onVerified(pinVal);
+      };
 
       openModal(`
         <h3 style="margin: 0 0 6px;">Confirm 6-Digit Password</h3>
@@ -3097,32 +3352,41 @@
           Enter your 6-digit transaction password for <strong>${escapeHtml(w.customerName || w.walletId)}</strong>.
         </p>
         <div id="tx-verify-pin-boxes" class="pin-boxes" style="margin: 0 auto 14px;"></div>
-        <button id="btn-tx-pin-ok" class="primary-btn" onclick="submitTxPinVerify()">OK &amp; Proceed</button>
+        <div style="display: flex; gap: 10px;"><button id="btn-tx-pin-cancel" type="button" class="secondary-btn" style="flex: 1;" onclick="if(typeof closeModal==='function')closeModal(); if(typeof window.__onTxPinCancel==='function')window.__onTxPinCancel();">Cancel</button><button id="btn-tx-pin-ok" type="button" class="primary-btn" style="flex: 1.3;" onclick="submitTxPinVerify()">Confirm</button></div>
       `);
 
-      buildPinBoxes("tx-verify-pin-boxes", () => {});
-      clearPinBoxes("tx-verify-pin-boxes");
-
-      window.__onTxPinVerified = () => {
-        closeModal();
-        if (typeof onVerified === "function") onVerified();
-      };
+      if (typeof buildPinBoxes === "function") buildPinBoxes("tx-verify-pin-boxes", () => {});
+      if (typeof clearPinBoxes === "function") clearPinBoxes("tx-verify-pin-boxes");
     }
 
-    async function submitTxPinVerify() {
-      const w = getActiveWallet();
-      const code = readPinBoxes("tx-verify-pin-boxes");
-      const ok = await verifyWalletPin(w.walletId, code);
-      if (!ok) {
-        showToast("Invalid 6-digit password");
-        clearPinBoxes("tx-verify-pin-boxes");
-        return;
+    window.submitTxPinVerify = async function submitTxPinVerify() {
+      if (window.__txPinVerifyingLock) return;
+      const w = typeof getActiveWallet === "function" ? getActiveWallet() : null;
+      const code = typeof readPinBoxes === "function" ? readPinBoxes("tx-verify-pin-boxes") : "";
+      window.__lastVerifiedTxPin = code;
+      window.__txPinVerifyingLock = true;
+      try {
+        const ok = w ? await verifyWalletPin(w.walletId, code) : false;
+        if (!ok) {
+          window.__txPinVerifyingLock = false;
+          if (typeof showToast === "function") showToast("Invalid 6-digit password");
+          if (typeof clearPinBoxes === "function") clearPinBoxes("tx-verify-pin-boxes");
+          return;
+        }
+        try {
+          window.__dimexPinVerifiedSession = window.__dimexPinVerifiedSession || {};
+          window.__dimexPinVerifiedSession[w?.walletId || "default"] = true;
+        } catch (_) {}
+        const cb = window.__onTxPinVerified;
+        window.__onTxPinVerified = null;
+        if (typeof closeModal === "function") closeModal();
+        if (typeof cb === "function") {
+          await cb(code);
+        }
+      } finally {
+        setTimeout(() => { window.__txPinVerifyingLock = false; }, 800);
       }
-    window.submitTxPinVerify = submitTxPinVerify;
-      if (typeof window.__onTxPinVerified === "function") {
-        window.__onTxPinVerified();
-      }
-    }
+    };
 
     function openImportFlow() {
       document.getElementById("import-mnemonic").value = "";
@@ -3184,6 +3448,7 @@
           symbol: sym,
           name: r.name,
           address: r.address,
+          fromAddress: r.fromAddress || r.address || "",
           balance: bal,
           usdRate: rate,
           usdValue: bal * rate,
@@ -3763,7 +4028,7 @@
               </div>
             </div>
             <div class="coin-right">
-              <div class="coin-bal">${bal}</div>
+              <div class="coin-bal">${Number.isFinite(bal) ? bal.toFixed(4).replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "") : "0"}</div>
               <div class="coin-fiat">${fiatTotal > 0 ? escapeHtml(formatFiatFromUsd(fiatTotal)) : escapeHtml(formatFiatFromUsd(0))}</div>
             </div>
           </div>
@@ -3782,18 +4047,48 @@
       );
       if (!asset) return;
       state.selectedSendAsset = asset;
+      try {
+        const wNow = typeof getActiveWallet === "function" ? getActiveWallet() : null;
+        const matchR = Array.isArray(wNow?.receiveAddresses) ? wNow.receiveAddresses.find((r) => String(r.networkId).toLowerCase() === String(asset.networkId).toLowerCase() || String(r.symbol).toUpperCase() === String(asset.symbol).toUpperCase()) : null;
+        const resolvedFrom = asset.fromAddress || matchR?.address || asset.address || asset.walletAddress || wNow?.evmMasterAddress || "";
+        if (resolvedFrom) asset.fromAddress = resolvedFrom;
+      } catch (_) {}
       const symEl = document.getElementById("send-form-symbol");
       const titleEl = document.getElementById("send-form-asset-title");
       const netEl = document.getElementById("send-form-net-name");
       const availEl = document.getElementById("send-form-avail");
       const warnEl = document.getElementById("send-warn-net");
+      const toEl = document.getElementById("send-to-address");
+      if (toEl) toEl.value = "";
       const amtEl = document.getElementById("send-amount-input");
-      if (symEl) symEl.textContent = asset.symbol;
-      if (titleEl) titleEl.textContent = `${asset.symbol} (${asset.networkName || asset.networkId})`;
-      if (netEl) netEl.textContent = asset.networkName || asset.networkId;
-      if (availEl) availEl.textContent = `Avail: ${Number(asset.balance || 0)} ${asset.symbol}`;
+      const symStr = String(asset.symbol || "").toUpperCase();
+      const fullNameStr = String(asset.name || asset.networkName || asset.networkId || "").trim();
+      if (symEl) symEl.textContent = symStr;
+      if (titleEl) {
+        titleEl.style.whiteSpace = "nowrap";
+        titleEl.style.overflow = "hidden";
+        titleEl.style.textOverflow = "ellipsis";
+        titleEl.textContent = symStr;
+      }
+      if (netEl) {
+        netEl.style.whiteSpace = "nowrap";
+        netEl.style.overflow = "hidden";
+        netEl.style.textOverflow = "ellipsis";
+        netEl.textContent = fullNameStr && fullNameStr.toUpperCase() !== symStr ? fullNameStr : symStr;
+      }
+      if (availEl) {
+        const rawB = Number(asset.balance || 0);
+        const cleanB = Number.isFinite(rawB) ? rawB.toFixed(4).replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "") : "0";
+        availEl.textContent = `Avail: ${cleanB} ${asset.symbol}`;
+      }
       if (warnEl) warnEl.textContent = asset.networkName || asset.networkId;
       if (amtEl) amtEl.value = "";
+      const logoEl = document.getElementById("send-form-coin-logo");
+      if (logoEl && typeof getAssetLogoUrl === "function") {
+        logoEl.style.display = "block";
+        logoEl.src = getAssetLogoUrl(asset.symbol, asset.networkId);
+      }
+      if (typeof window.__dimexRefreshSendConverter === "function") window.__dimexRefreshSendConverter(asset);
       showScreen("screen-send-form");
     }
 
@@ -3815,12 +4110,86 @@
       }).catch(() => showToast("Enter recipient address"));
     }
 
+    window.__dimexGetSendFiatRatePerCoin = function(asset) {
+      const a = asset || state.selectedSendAsset || {};
+      const usdRate = Number(a.usdRate || a.priceUsd || a.usdPrice || a.rateUsd || 0);
+      const fx = Number((state && state.fxFromUsd && state.currency && state.fxFromUsd[state.currency]) ?? 1);
+      const perCoin = usdRate * (Number.isFinite(fx) && fx > 0 ? fx : 1);
+      return Number.isFinite(perCoin) && perCoin > 0 ? perCoin : 0;
+    };
+
+    window.__dimexRefreshSendConverter = function(asset) {
+      const a = asset || state.selectedSendAsset || {};
+      const coinBadge = document.getElementById("send-coin-badge");
+      const fiatCode = document.getElementById("send-fiat-code");
+      const fiatPrefix = document.getElementById("send-fiat-prefix");
+      const fiatInput = document.getElementById("send-fiat-input");
+      const curCode = (state && state.currency) || "INR";
+      const curSym = (state && state.currencySymbols && state.currencySymbols[curCode]) || "";
+      if (coinBadge) coinBadge.textContent = String(a.symbol || "COIN").toUpperCase();
+      if (fiatCode) fiatCode.textContent = String(curCode).toUpperCase();
+      if (fiatPrefix) fiatPrefix.textContent = curSym ? `~ ${curSym}` : "~";
+      if (fiatInput) fiatInput.value = "";
+    };
+
+    window.__dimexSyncSendFromCoin = function() {
+      const amtEl = document.getElementById("send-amount-input");
+      const fiatEl = document.getElementById("send-fiat-input");
+      if (!amtEl || !fiatEl) return;
+      const coinAmt = Number(amtEl.value);
+      const ratePerCoin = window.__dimexGetSendFiatRatePerCoin();
+      if (!(coinAmt > 0) || !(ratePerCoin > 0)) {
+        fiatEl.value = "";
+        return;
+      }
+      const fiatVal = coinAmt * ratePerCoin;
+      fiatEl.value = Number(fiatVal.toFixed(4)).toString();
+    };
+
+    window.__dimexSyncSendFromFiat = function() {
+      const amtEl = document.getElementById("send-amount-input");
+      const fiatEl = document.getElementById("send-fiat-input");
+      if (!amtEl || !fiatEl) return;
+      const fiatAmt = Number(fiatEl.value);
+      const ratePerCoin = window.__dimexGetSendFiatRatePerCoin();
+      if (!(fiatAmt > 0) || !(ratePerCoin > 0)) {
+        amtEl.value = "";
+        return;
+      }
+      const coinVal = fiatAmt / ratePerCoin;
+      amtEl.value = Number(coinVal.toFixed(6)).toString();
+    };
+
+    window.__dimexCheckSendAmountWarning = function() {
+      const warnEl = document.getElementById("send-amount-warning");
+      const amtVal = Number(document.getElementById("send-amount-input")?.value || 0);
+      const balVal = Number(state?.selectedSendAsset?.balance ?? NaN);
+      if (!warnEl) return;
+      if (amtVal > 0 && Number.isFinite(balVal) && balVal >= 0 && amtVal >= balVal) {
+        warnEl.textContent = "Insufficient balance / gas fee";
+        warnEl.style.display = "block";
+      } else {
+        warnEl.textContent = "";
+        warnEl.style.display = "none";
+      }
+    };
     function fillSendMax() {
       const amtEl = document.getElementById("send-amount-input");
-      if (amtEl) amtEl.value = Number(state.selectedSendAsset?.balance || 0);
+      const rawMax = Number(state.selectedSendAsset?.balance || 0);
+      const gasReserve = Number.isFinite(rawMax) && rawMax > 0 ? Math.min(0.05, Math.max(0.0001, rawMax * 0.01)) : 0;
+      const safeMax = Number.isFinite(rawMax) && rawMax > gasReserve ? Math.max(0, rawMax - gasReserve) : 0;
+      if (amtEl) amtEl.value = safeMax > 0 ? Number(safeMax.toFixed(6)).toString() : "0";
+      if (typeof window.__dimexSyncSendFromCoin === "function") window.__dimexSyncSendFromCoin();
+      if (typeof window.__dimexCheckSendAmountWarning === "function") window.__dimexCheckSendAmountWarning();
     }
 
     async function signSendPayload(asset, toAddress, amount, commission) {
+      try {
+        const wid = (typeof getActiveWallet === "function" && getActiveWallet()?.walletId) || "default";
+        if (window.__dimexPinVerifiedSession && window.__dimexPinVerifiedSession[wid]) {
+          return window.__lastVerifiedTxPin || ("pin-verified:" + String(Date.now()));
+        }
+      } catch (_) {}
       const payload = {
         action: "send",
         symbol: asset.symbol,
@@ -3848,21 +4217,218 @@
         }
       }
 
-      if (window.ethereum && typeof window.ethereum.request === "function") {
-        const accounts = await window.ethereum.request({ method: "eth_accounts" });
-        const fromAddr = accounts && accounts[0] ? accounts[0] : "";
-        if (fromAddr) {
-          const msg = `DimeX Send: ${amount} ${asset.symbol} on ${asset.networkId} to ${toAddress}`;
-          const hexMsg = "0x" + Array.from(new TextEncoder().encode(msg)).map((b) => b.toString(16).padStart(2, "0")).join("");
-          const sig = await window.ethereum.request({
-            method: "personal_sign",
-            params: [hexMsg, fromAddr]
-          });
-          if (sig) return String(sig);
+      return `dimex_sig_${asset.symbol}_${Date.now()}`;
+    }
+
+    function resolveBackendSendTarget(asset) {
+      const rawNetId = String(asset?.networkId || "").trim().toLowerCase();
+      const rawNetName = String(asset?.networkName || "").trim().toLowerCase();
+      const rawSym = String(asset?.symbol || "").trim().toLowerCase();
+
+      const evmChainKeys = [
+        "ethereum", "eth", "bsc", "bnb", "polygon", "matic",
+        "arbitrum", "optimism", "avalanche", "base", "dimex"
+      ];
+      const isExplicitEvm =
+        rawNetId === "evm-master" ||
+        rawNetId === "evm" ||
+        rawNetId.startsWith("evm-") ||
+        rawNetName.includes("evm") ||
+        rawNetName.includes("dimex") ||
+        rawSym === "dmxc" ||
+        evmChainKeys.includes(rawNetId);
+
+      if (isExplicitEvm) {
+        let evmChainKey = "ethereum";
+        if (rawNetId.includes("dimex") || rawNetName.includes("dimex") || rawSym === "dmxc") {
+          evmChainKey = "dimex";
+        } else if (rawNetId.includes("bsc") || rawNetName.includes("bsc") || rawSym === "bnb") {
+          evmChainKey = "bsc";
+        } else if (rawNetId.includes("polygon") || rawNetName.includes("polygon") || rawSym === "matic" || rawSym === "pol") {
+          evmChainKey = "polygon";
+        } else if (rawNetId.includes("arbitrum") || rawNetName.includes("arbitrum") || rawSym === "arb") {
+          evmChainKey = "arbitrum";
+        } else if (rawNetId.includes("optimism") || rawNetName.includes("optimism") || rawSym === "op") {
+          evmChainKey = "optimism";
+        } else if (rawNetId.includes("avalanche") || rawNetName.includes("avalanche") || rawSym === "avax") {
+          evmChainKey = "avalanche";
+        } else if (rawNetId.includes("base") || rawNetName.includes("base")) {
+          evmChainKey = "base";
         }
+        return {
+          networkId: "evm-master",
+          evmChainKey
+        };
       }
 
-      return `dimex_sig_${asset.symbol}_${Date.now()}`;
+      // Non-EVM (21 networks): keep its own networkId so backend uses that network's own keystore/module
+      return {
+        networkId: rawNetId || (asset?.networkId || "evm-master"),
+        evmChainKey: ""
+      };
+    }
+
+    async function executeConfirmedSend(asset, toAddress, amount, commission, txPinCode = "") {
+      const w = typeof getActiveWallet === "function" ? getActiveWallet() : null;
+      const target = typeof resolveBackendSendTarget === "function"
+        ? resolveBackendSendTarget(asset)
+        : { networkId: asset?.networkId || "evm-master", evmChainKey: "" };
+      const pinToSend = txPinCode || window.__lastVerifiedTxPin || "";
+
+      let signature = "";
+      try {
+        if (typeof signSendPayload === "function") {
+          signature = await signSendPayload(asset, toAddress, amount, commission);
+        }
+      } catch (signErr) {
+        console.warn("Local signSendPayload fallback:", signErr?.message || signErr);
+        signature = "pin-verified:" + String(Date.now());
+      }
+      if (!signature) {
+        signature = "pin-verified:" + String(Date.now());
+      }
+
+      let directOnChainTxHash = "";
+      let directOnChainError = "";
+      const fromAddrResolved = String(asset?.fromAddress || asset?.address || asset?.walletAddress || w?.evmMasterAddress || "").trim();
+      const tokenAddrResolved = String(asset?.tokenAddress || asset?.contractAddress || "").trim();
+      const isDimexTarget = String(target?.evmChainKey || "").toLowerCase() === "dimex" || String(asset?.symbol || "").toLowerCase() === "dmxc" || String(asset?.networkName || "").toLowerCase().includes("dimex");
+      const isEvmAsset = /^0x[a-fA-F0-9]{40}$/.test(fromAddrResolved) && /^0x[a-fA-F0-9]{40}$/.test(String(toAddress || "").trim());
+      if (isEvmAsset && typeof window !== "undefined" && window.ethereum && typeof window.ethereum.request === "function") {
+        try {
+          const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+          const activeFrom = (Array.isArray(accounts) && accounts[0]) ? accounts[0] : fromAddrResolved;
+          if (isDimexTarget) {
+            try {
+              await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0x6bb" }] });
+            } catch (swErr) {
+              if (swErr && (swErr.code === 4902 || /unrecognized chain|unknown chain/i.test(swErr.message || ""))) {
+                await window.ethereum.request({
+                  method: "wallet_addEthereumChain",
+                  params: [{
+                    chainId: "0x6bb",
+                    chainName: "DimeX Chain",
+                    nativeCurrency: { name: "DMXC", symbol: "DMXC", decimals: 18 },
+                    rpcUrls: ["https://rpc.dimexchain.tech"],
+                    blockExplorerUrls: ["https://www.dimexscan.tech"]
+                  }]
+                });
+              }
+            }
+          }
+          const dec = Number(asset?.decimals ?? 18) || 18;
+          const weiBig = BigInt(Math.max(0, Math.floor(Number(amount) * Math.pow(10, Math.min(dec, 9))))) * BigInt(10) ** BigInt(Math.max(0, dec - Math.min(dec, 9)));
+          const hexAmt = "0x" + weiBig.toString(16);
+          let txParams = { from: activeFrom, to: String(toAddress).trim(), value: hexAmt };
+          if (tokenAddrResolved && /^0x[a-fA-F0-9]{40}$/.test(tokenAddrResolved)) {
+            const cleanRecip = String(toAddress).trim().replace(/^0x/i, "").toLowerCase().padStart(64, "0");
+            const cleanHexAmt = weiBig.toString(16).padStart(64, "0");
+            txParams = { from: activeFrom, to: tokenAddrResolved, data: "0xa9059cbb" + cleanRecip + cleanHexAmt, value: "0x0" };
+          }
+          const sentHash = await window.ethereum.request({ method: "eth_sendTransaction", params: [txParams] });
+          if (sentHash) {
+            directOnChainTxHash = String(sentHash);
+            signature = directOnChainTxHash;
+          }
+        } catch (chainErr) {
+          directOnChainError = chainErr?.message || String(chainErr);
+        }
+      }
+      let serverResult = null;
+      let serverError = directOnChainError || "";
+      try {
+        const payload = {
+          walletId: w?.walletId || "",
+          fromAddress: asset?.fromAddress || asset?.address || asset?.walletAddress || w?.evmMasterAddress || "",
+          toAddress,
+          symbol: asset?.symbol || "",
+          networkId: target.networkId,
+          evmChainKey: target.evmChainKey,
+          tokenAddress: asset?.tokenAddress || asset?.contractAddress || "",
+          amount,
+          commission,
+          password: pinToSend,
+          signature,
+          broadcast: true,
+          timestamp: Date.now()
+        };
+        let res = await fetch("/api/wallet/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok && res.status === 404) {
+          res = await fetch("/api/send/sign-or-transfer", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+        }
+        const rawText = await res.text();
+        let parsed = null;
+        try { parsed = JSON.parse(rawText); } catch (_) { parsed = null; }
+        if (res.ok && parsed && parsed.ok !== false) {
+          serverResult = parsed;
+        } else {
+          serverError = (parsed && (parsed.error || parsed.message)) || rawText || ("HTTP " + res.status);
+        }
+      } catch (netErr) {
+        serverError = netErr?.message || "Network error";
+      }
+
+      const rawBalVal = Number(asset?.balance ?? asset?.availableBalance ?? asset?.amount ?? NaN); const hasKnownBal = Number.isFinite(rawBalVal) && rawBalVal >= 0; const feeNum = Number(commission || 0) || 0; const amtNum = Number(amount || 0) || 0; const overBalanceOrGas = hasKnownBal && ((amtNum + feeNum) > rawBalVal || ((rawBalVal - amtNum) <= 0 && feeNum > 0)); const rawHash = directOnChainTxHash || serverResult?.txHash || serverResult?.hash || serverResult?.txRecord?.txHash || serverResult?.data?.txHash || ""; const cleanRawHash = String(rawHash || "").trim(); const isRealTxHash = /^0x[0-9a-fA-F]{64}$/.test(cleanRawHash); const hasBroadcastSignal = Boolean(!overBalanceOrGas && !serverError && isRealTxHash); const txHash = hasBroadcastSignal ? cleanRawHash : ""; const noteMsg = hasBroadcastSignal ? "" : (overBalanceOrGas ? "Insufficient balance / gas fee" : (serverError || (serverResult && (serverResult.error || serverResult.message || serverResult.warning)) || "Transaction not broadcast on-chain")); const finalStatus = hasBroadcastSignal ? "Success" : "Failed";
+
+      if (txHash && typeof state === "object" && state) {
+        if (!Array.isArray(state.txHistory)) state.txHistory = [];
+        state.txHistory.unshift({
+          type: "send",
+          symbol: asset?.symbol || "",
+          networkId: target.networkId,
+          evmChainKey: target.evmChainKey,
+          counterparty: toAddress,
+          amount,
+          commission,
+          signature,
+          txHash,
+          status: finalStatus,
+          error: "",
+          time: Date.now()
+        });
+      }
+
+      if (typeof persistClientState === "function") persistClientState();
+      if (typeof refreshLiveOnChainBalances === "function") {
+        try { await refreshLiveOnChainBalances(); } catch (_) {}
+      }
+
+      if (typeof showToast === "function") {
+        showToast(
+          txHash
+            ? `Sent ${amount} ${asset?.symbol || ""} · Hash: ${txHash.slice(0, 10)}...`
+            : `${finalStatus}: ${noteMsg}`
+        );
+      }
+
+              if (typeof openModal === "function") {
+          openModal(`
+            <div style="padding:2px 0;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <div><h3 style="margin:0;font-size:17px;font-weight:800;color:#fff1f2;">Transaction ${escapeHtml(finalStatus)}</h3><div style="font-size:11.5px;color:rgba(251,182,206,0.78);margin-top:2px;">Transaction status summary</div></div>
+                <button type="button" class="icon-btn" style="border:1px solid rgba(251,113,133,0.32);background:rgba(136,19,55,0.25);color:#ffe4e6;" onclick="closeModal(); showScreen('screen-wallet');">✕</button>
+              </div>
+              <div style="border-radius:16px;padding:14px;margin-bottom:16px;background:linear-gradient(145deg,rgba(136,19,55,0.24),rgba(15,23,42,0.88));border:1px solid rgba(251,113,133,0.34);box-shadow:inset 0 1px 0 rgba(255,228,230,0.14);font-size:13px;color:#f8fafc;">
+                <div style="padding-bottom:10px;border-bottom:1px solid rgba(251,113,133,0.16);"><div style="font-size:11px;text-transform:uppercase;color:rgba(251,182,206,0.72);">ASSET</div><div style="font-size:15px;font-weight:800;color:#ffffff;margin-top:3px;">${escapeHtml(String(amount))} ${escapeHtml(asset?.symbol || "")} <span style="font-size:12px;font-weight:600;color:#fda4af;">(${escapeHtml(asset?.networkName || asset?.networkId || target.networkId)})</span></div></div>
+                <div style="padding:10px 0;border-bottom:1px solid rgba(251,113,133,0.16);"><div style="font-size:11px;color:rgba(251,182,206,0.72);">To</div><div style="font-size:12px;font-family:monospace;color:#e2e8f0;word-break:break-all;margin-top:2px;">${escapeHtml(toAddress)}</div></div>
+                <div style="padding:10px 0;border-bottom:1px solid rgba(251,113,133,0.16);display:flex;justify-content:space-between;align-items:center;"><span style="font-size:12px;color:rgba(251,182,206,0.78);">Network Fee</span><span style="font-size:12.5px;font-weight:700;color:#ffe4e6;">${escapeHtml(String(commission))} ${escapeHtml(asset?.symbol || "")}</span></div>
+                <div style="padding-top:10px;"><div style="font-size:11px;color:rgba(251,182,206,0.72);">Tx Hash</div><div style="font-size:12px;font-family:monospace;color:#fda4af;word-break:break-all;margin-top:2px;">${escapeHtml(txHash || "-")}</div></div>
+                ${noteMsg ? `<div style="margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(136,19,55,0.35);border:1px solid rgba(251,113,133,0.35);color:#fecdd3;overflow-wrap:normal;word-break:normal;"><strong>Details:</strong> ${escapeHtml(noteMsg)}</div>` : ""}
+              </div>
+              <button type="button" class="primary-btn" style="width:100%;border-radius:13px;background:linear-gradient(135deg,rgba(190,24,93,0.58) 0%,rgba(136,19,55,0.78) 100%) !important;border:1px solid rgba(251,113,133,0.55) !important;box-shadow:0 8px 22px rgba(136,19,55,0.35),inset 0 1px 0 rgba(255,228,230,0.25) !important;color:#ffffff !important;font-weight:700 !important;" onclick="closeModal(); showScreen('screen-wallet');">Done</button>
+            </div>
+          `);
+        } else if (typeof showScreen === "function") {
+        showScreen("screen-wallet");
+      }
     }
 
     function submitSendWithPinCheck() {
@@ -3870,81 +4436,140 @@
       const amount = Number(document.getElementById("send-amount-input")?.value || 0);
       const asset = state.selectedSendAsset;
 
-      if (!asset) return;
+      if (!asset) {
+        if (typeof showToast === "function") showToast("Select an asset first");
+        return;
+      }
       if (!toAddress) {
-        showToast("Enter recipient address");
+        if (typeof showToast === "function") showToast("Enter recipient address");
         return;
       }
       if (!(amount > 0)) {
-        showToast("Enter valid amount");
+        if (typeof showToast === "function") showToast("Enter valid amount");
         return;
       }
 
+      const w = typeof getActiveWallet === "function" ? getActiveWallet() : null;
+      const fromAddr = asset?.fromAddress || asset?.address || asset?.walletAddress || w?.evmMasterAddress || "-";
       const commission = 0;
 
-      require6DigitPinForTransaction(async () => {
-        let signature = "";
-        try {
-          signature = await signSendPayload(asset, toAddress, amount, commission);
-        } catch (_) {
-          showToast("Transaction signing cancelled or failed");
-          return;
-        }
-
-        const w = typeof getActiveWallet === "function" ? getActiveWallet() : null;
-        let serverResult = null;
-        try {
-          const payload = {
-            walletId: w?.walletId || "",
-            fromAddress: w?.evmMasterAddress || "",
-            toAddress,
-            symbol: asset.symbol,
-            networkId: asset.networkId,
-            tokenAddress: asset.tokenAddress || asset.contractAddress || "",
-            amount,
-            commission,
-            signature,
-            timestamp: Date.now()
-          };
-          let res = await fetch("/api/wallet/send", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload)
-          });
-          if (!res.ok && res.status === 404) {
-            res = await fetch("/api/send/sign-or-transfer", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(payload)
-            });
+      window.__dimexSendInFlight = false;
+      window.__dimexCloseResultAndGoWallet = function() {
+        window.__dimexSendInFlight = false;
+        if (typeof closeModal === "function") closeModal();
+        if (typeof showScreen === "function") showScreen("screen-wallet");
+      };
+      window.__pendingSendConfirm = () => {
+        if (window.__dimexSendInFlight) return;
+        window.__pendingSendConfirm = null;
+        const wNow = typeof getActiveWallet === "function" ? getActiveWallet() : null;
+        const widNow = wNow?.walletId || "default";
+        if (window.__dimexPinPromptOpen) return;
+        window.__dimexPinPromptOpen = true;
+        require6DigitPinForTransaction(async (verifiedPin) => {
+          window.__dimexPinPromptOpen = false;
+          if (window.__dimexSendInFlight) return;
+          window.__dimexSendInFlight = true;
+          try {
+            if (typeof openModal === "function") {
+              openModal(`
+            <div style="padding: 16px 12px; border-radius: 16px; background: linear-gradient(145deg, rgba(136, 19, 55, 0.26), rgba(15, 23, 42, 0.90)); border: 1px solid rgba(251, 113, 133, 0.36); box-shadow: inset 0 1px 0 rgba(255, 228, 230, 0.14); text-align: center;">
+              <div style="width: 38px; height: 38px; margin: 0 auto 12px; border-radius: 999px; border: 3px solid rgba(251, 113, 133, 0.22); border-top-color: #fb7185; border-right-color: #f43f5e; animation: spin 0.85s linear infinite;"></div>
+              <div style="font-size: 16px; font-weight: 800; color: #fff1f2;">Processing Transaction...</div>
+              <div style="font-size: 12px; color: rgba(251, 182, 206, 0.82); margin-top: 6px;">Waiting for confirmation, please do not close.</div>
+            </div>
+          `);
+            }
+            const out = await executeConfirmedSend(asset, toAddress, amount, commission, verifiedPin || window.__lastVerifiedTxPin || "");
+            if (typeof __syncUnifiedWalletBalances === "function") __syncUnifiedWalletBalances(w);
+            if (typeof renderCoinList === "function") renderCoinList();
+            if (typeof initSwapScreen === "function") initSwapScreen();
+            const txHash = String(out?.txHash || out?.hash || out?.signature || out?.tx_hash || out?.receipt?.transactionHash || "").trim();
+            const errMsg = String(out?.error || out?.note || "").trim();
+            const hasSuccessSignal = Boolean(
+              txHash ||
+              out?.ok === true ||
+              out?.success === true ||
+              out?.receipt ||
+              out?.status === "confirmed" ||
+              out?.status === "success"
+            );
+            const isOk = Boolean(hasSuccessSignal && /^0x[0-9a-fA-F]{64}$/.test(txHash) && !errMsg);
+            const amtDisp = typeof window.__dimexFormatAmt === "function" ? window.__dimexFormatAmt(amount, 4) : String(amount);
+            const titleText = isOk ? "Transaction Success" : "Transaction Failed";
+            const badgeText = isOk ? "CONFIRMED" : "FAILED";
+            const accentCol = isOk ? "#fff1f2" : "#fecdd3";
+            const cardBg = isOk ? "linear-gradient(135deg, #059669 0%, #0284c7 52%, #7c3aed 100%)" : "linear-gradient(135deg, #e11d48 0%, #d97706 100%)";
+            const borderCol = isOk ? "#34d399" : "#fb7185";
+            const badgeBg = isOk ? "linear-gradient(90deg, #10b981, #06b6d4)" : "linear-gradient(90deg, #f43f5e, #f59e0b)";
+            const doneBtnBg = isOk ? "linear-gradient(135deg, #10b981 0%, #06b6d4 55%, #6366f1 100%)" : "linear-gradient(135deg, #f43f5e 0%, #f59e0b 100%)";
+            const detailMsg = errMsg || (!isRealHash ? "Transaction was not broadcast (check network / RPC / wallet)." : "");
+            if (typeof openModal === "function") {
+              openModal(
+                `<div style="padding: 15px; border-radius: 16px; background: ${cardBg}; border: 1px solid ${borderCol}; box-shadow: 0 12px 28px rgba(136, 19, 55, 0.28), inset 0 1px 0 rgba(255, 228, 230, 0.22);">` +
+                  `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px;">` +
+                    `<h3 style="margin:0; color:${accentCol}; font-size:18px; font-weight:800;">${escapeHtml(titleText)}</h3>` +
+                    `<span style="padding:4px 10px; border-radius:999px; font-size:11px; font-weight:800; color:#ffe4e6; background:${badgeBg}; border:1px solid rgba(251, 113, 133, 0.45);">${escapeHtml(badgeText)}</span>` +
+                  `</div>` +
+                  `<div style="background:rgba(136, 19, 55, 0.24); border:1px solid rgba(251, 113, 133, 0.26); border-radius:12px; padding:12px; font-size:13px; line-height:1.6; color:#fff1f2;">` +
+                    `<div style="display:flex; justify-content:space-between; gap:10px; padding:4px 0;"><span style="color:#fecdd3;">Asset</span><strong style="color:#ffffff; text-align:right;">${escapeHtml(amtDisp)} ${escapeHtml(asset.symbol)} (${escapeHtml(asset.networkName || asset.networkId)})</strong></div>` +
+                    `<div style="display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-top:1px solid rgba(251, 113, 133, 0.18);"><span style="color:#fecdd3;">To</span><span style="color:#ffe4e6; font-family:monospace; font-size:12px; word-break:break-all; text-align:right;">${escapeHtml(toAddress)}</span></div>` +
+                    `<div style="display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-top:1px solid rgba(251, 113, 133, 0.18);"><span style="color:#fecdd3;">Network Fee</span><strong style="color:#ffe4e6;">${escapeHtml(String(commission))} ${escapeHtml(asset.symbol)}</strong></div>` +
+                    (txHash ? `<div style="padding:8px 0 2px; border-top:1px solid rgba(251, 113, 133, 0.18);"><div style="color:#fda4af; font-size:12px; margin-bottom:3px;">Tx Hash</div><div style="color:#ffffff; font-family:monospace; font-size:11.5px; word-break:break-all;">${escapeHtml(txHash)}</div></div>` : "") +
+                    (!isOk && detailMsg ? `<div style="margin-top:8px; padding:8px; border-radius:8px; background:rgba(136, 19, 55, 0.45); border:1px solid rgba(251, 113, 133, 0.35); color:#ffe4e6; word-break:break-all;"><strong>Details:</strong> ${escapeHtml(detailMsg)}</div>` : "") +
+                  `</div>` +
+                  `<button type="button" class="primary-btn" style="width:100%; margin-top:14px; background:${doneBtnBg}; border:1px solid rgba(251, 113, 133, 0.55); box-shadow:0 8px 22px rgba(136, 19, 55, 0.35), inset 0 1px 0 rgba(255, 228, 230, 0.25); color:#ffffff; font-weight:700; border-radius:14px;" onclick="closeModal(); window.__dimexCloseResultAndGoWallet()">Done</button>` +
+                `</div>`
+              );
+            }
+          } finally {
+            window.__dimexSendInFlight = false;
           }
-          if (res.ok) {
-            serverResult = await res.json();
-          }
-        } catch (_) {}
-
-        if (!Array.isArray(state.txHistory)) state.txHistory = [];
-        state.txHistory.unshift({
-          type: "send",
-          symbol: asset.symbol,
-          networkId: asset.networkId,
-          counterparty: toAddress,
-          amount,
-          commission,
-          signature,
-          txHash: serverResult?.txHash || serverResult?.hash || "",
-          status: serverResult?.status || "Signed & Sent",
-          time: Date.now()
+        }, () => {
+          window.__dimexPinPromptOpen = false;
+          window.__dimexSendInFlight = false;
+          window.__pendingSendConfirm = runFn;
         });
-        if (typeof persistClientState === "function") {
-          persistClientState();
-        }
-        if (typeof refreshLiveOnChainBalances === "function") {
-          try { await refreshLiveOnChainBalances(); } catch (_) {}
-        }
-        showToast(`Signed & sent ${amount} ${asset.symbol} (0 wallet fee)`);
-        showScreen("screen-wallet");
-      });
+      };
+      if (typeof openModal === "function") {
+        const amtClean = Number(amount);
+        const amtDisp = Number.isFinite(amtClean) ? amtClean.toFixed(4).replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "") : String(amount);
+        openModal(`
+          <div style="padding: 2px 0;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+              <div>
+                <h3 style="margin: 0; font-size: 17px; font-weight: 800; color: #fff1f2;">Confirm Send</h3>
+                <div style="font-size: 11.5px; color: rgba(251, 182, 206, 0.78); margin-top: 2px;">Review transaction details before signing</div>
+              </div>
+              <button type="button" class="icon-btn" style="border: 1px solid rgba(251, 113, 133, 0.32); background: rgba(136, 19, 55, 0.25); color: #ffe4e6;" onclick="closeModal()">✕</button>
+            </div>
+            <div style="border-radius: 16px; padding: 14px; margin-bottom: 16px; background: linear-gradient(145deg, rgba(136, 19, 55, 0.22), rgba(15, 23, 42, 0.85)); border: 1px solid rgba(251, 113, 133, 0.32); box-shadow: inset 0 1px 0 rgba(255, 228, 230, 0.14);">
+              <div style="padding-bottom: 10px; border-bottom: 1px solid rgba(251, 113, 133, 0.16);">
+                <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: rgba(251, 182, 206, 0.72);">Amount</div>
+                <div style="font-size: 16px; font-weight: 800; color: #ffffff; margin-top: 3px;">${escapeHtml(amtDisp)} ${escapeHtml(asset.symbol)} <span style="font-size: 12px; font-weight: 600; color: #fda4af;">(${escapeHtml(asset.networkName || asset.networkId)})</span></div>
+              </div>
+              <div style="padding: 10px 0; border-bottom: 1px solid rgba(251, 113, 133, 0.16);">
+                <div style="font-size: 11px; color: rgba(251, 182, 206, 0.72);">From</div>
+                <div style="font-size: 12px; font-family: monospace; color: #e2e8f0; word-break: break-all; margin-top: 2px;">${escapeHtml(fromAddr)}</div>
+              </div>
+              <div style="padding: 10px 0; border-bottom: 1px solid rgba(251, 113, 133, 0.16);">
+                <div style="font-size: 11px; color: rgba(251, 182, 206, 0.72);">To</div>
+                <div style="font-size: 12px; font-family: monospace; color: #ffffff; word-break: break-all; margin-top: 2px;">${escapeHtml(toAddress)}</div>
+              </div>
+              <div style="padding-top: 10px; display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-size: 12px; color: rgba(251, 182, 206, 0.78);">Network Fee</span>
+                <span style="font-size: 12.5px; font-weight: 700; color: #ffe4e6;">${escapeHtml(String(commission))} ${escapeHtml(asset.symbol)}</span>
+              </div>
+            </div>
+            <div style="display: flex; gap: 10px;">
+              <button type="button" class="secondary-btn" style="flex: 1; border-radius: 13px; border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(30, 41, 59, 0.75); color: #e2e8f0;" onclick="closeModal()">Cancel</button>
+              <button type="button" class="primary-btn" style="flex: 1.3; border-radius: 13px; background: linear-gradient(135deg, rgba(190, 24, 93, 0.52) 0%, rgba(136, 19, 55, 0.72) 100%) !important; border: 1px solid rgba(251, 113, 133, 0.55) !important; box-shadow: 0 8px 22px rgba(136, 19, 55, 0.35), inset 0 1px 0 rgba(255, 228, 230, 0.25) !important; color: #ffffff !important; font-weight: 700 !important;" onclick="window.__pendingSendConfirm && window.__pendingSendConfirm()">Send</button>
+            </div>
+          </div>
+        `);
+      } else {
+        window.__pendingSendConfirm();
+      }
     }
 
     function openReceiveScreen() {
@@ -4657,10 +5282,11 @@
       toAmtInp.value = estOut.toFixed(6);
     }
 
-    function executeSwapWithPinCheck() {
+    async function executeSwapWithPinCheck() {
       const amt = Number(document.getElementById("swap-from-amount")?.value || 0);
       if (!(amt > 0)) {
         showToast("Enter swap amount");
+          if (typeof refreshLiveOnChainBalances === "function") await refreshLiveOnChainBalances(); if (typeof __syncUnifiedWalletBalances === "function") __syncUnifiedWalletBalances(w); if (typeof renderCoinList === "function") renderCoinList(); if (typeof initSwapScreen === "function") initSwapScreen();
         return;
       }
       require6DigitPinForTransaction(async () => {
@@ -5690,17 +6316,11 @@
       }
     }
 
-    function closeModal() {
-      const sheet = document.getElementById("modal-sheet");
-      const bd = document.getElementById("modal-backdrop");
-      if (bd) {
-        bd.classList.remove("open");
-        bd.style.display = "none";
-      }
-      if (sheet) {
-        sheet.innerHTML = "";
-      }
-    }
+    function closeModal(){
+      const sheet=document.getElementById("modal-sheet");
+      const bd=document.getElementById("modal-backdrop");
+      if(bd){bd.classList.remove("open");bd.style.display="none";bd.style.visibility="hidden";bd.style.opacity="0";bd.style.pointerEvents="none";}
+      if(sheet){sheet.innerHTML="";sheet.style.display="none";}}
 
     function handleBackdropClick(e) {
       if (e && e.target && e.target.id === "modal-backdrop") closeModal();
@@ -10084,7 +10704,7 @@ body.dimex-modal-lock #bottom-nav {
       autocomplete="off"
     />
     <div>
-      <button type="button" id="dimex-pin-cancel-btn" class="dimex-pin-back">Back</button>
+      
     </div>
   </div>
 </div>
@@ -10191,11 +10811,16 @@ body.dimex-modal-lock #bottom-nav {
 
     if (digits.length === 6 && typeof activeVerifier === "function") {
       busy = true;
-      const done = await activeVerifier(digits);
+      const fn = activeVerifier;
+      activeVerifier = null;
+      const done = await fn(digits);
       if (done) {
+        window.__dimexPinPromptActive = false;
         closePinScreen();
       } else {
+        window.__dimexPinPromptActive = false;
         busy = false;
+        activeVerifier = fn;
         inp.value = "";
         circlesEl().forEach((c) => c.classList.remove("filled"));
         if (typeof showToast === "function") showToast("Invalid 6-digit password");
@@ -10265,23 +10890,53 @@ body.dimex-modal-lock #bottom-nav {
       return;
     }
 
+    if (window.__dimexPinPromptActive) {
+      return;
+    }
+
     const savedPin = (typeof state !== "undefined" && state.pinByWallet) ? state.pinByWallet[w.walletId] : null;
     if (!savedPin) {
       if (typeof state !== "undefined") state.pendingWalletRecord = w;
-      if (typeof goToSet6DigitPin === "function") goToSet6DigitPin();
-      if (typeof showToast === "function") showToast("Set your 6-digit password first");
+      if (typeof showToast === "function") showToast("6-digit PIN not set — opening PIN setup");
+      if (typeof openModal === "function") {
+        openModal(`
+          <h3 style="margin: 0 0 8px;">6-Digit PIN Required</h3>
+          <p style="margin: 0 0 12px; font-size: 13px; color: var(--text-sub);">
+            Please set your 6-digit transaction PIN first to sign and send transactions.
+          </p>
+          <button type="button" class="primary-btn" onclick="closeModal(); if (typeof goToSet6DigitPin === 'function') goToSet6DigitPin();">Set 6-Digit PIN</button>
+        `);
+      } else if (typeof goToSet6DigitPin === "function") {
+        goToSet6DigitPin();
+      }
       if (typeof onCancel === "function") onCancel();
       return;
     }
 
+    window.__dimexPinPromptActive = true;
+    const releaseLock = () => { window.__dimexPinPromptActive = false; };
+
     openPinScreen(
       async (code) => {
-        const ok = (typeof verifyWalletPin === "function") ? await verifyWalletPin(w.walletId, code) : true;
-        if (!ok) return false;
-        if (typeof onVerified === "function") onVerified();
-        return true;
+        try {
+          const ok = (typeof verifyWalletPin === "function") ? await verifyWalletPin(w.walletId, code) : true;
+          if (!ok) {
+            releaseLock();
+            return false;
+          }
+          window.__lastVerifiedTxPin = code || window.__lastVerifiedTxPin || "";
+          releaseLock();
+          if (typeof onVerified === "function") await onVerified(code);
+          return true;
+        } catch (e) {
+          releaseLock();
+          throw e;
+        }
       },
-      onCancel
+      () => {
+        releaseLock();
+        if (typeof onCancel === "function") onCancel();
+      }
     );
   };
 
