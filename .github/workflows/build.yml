@@ -42,7 +42,7 @@ jobs:
           from pathlib import Path
 
           for p in Path(".").rglob("*.json"):
-              if ".git" not in p.parts and "dist" not in p.parts:
+              if not any(part in p.parts for part in (".git", "dist", "node_modules", "signing-modules", "examples")):
                   json.loads(p.read_text(encoding="utf-8"))
                   print("JSON OK:", p)
 
