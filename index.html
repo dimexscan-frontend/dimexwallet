@@ -1476,7 +1476,7 @@ window.__dimexFormatAmt = function(val, maxDec) {
       </div>
       <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 14px; background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 12px; padding: 6px 8px 6px 12px;">
         <input id="send-to-address" class="input-box" style="flex: 1; min-width: 0; border: none; background: transparent; padding: 6px 4px;" placeholder="Enter the address" />
-        <button type="button" style="flex-shrink: 0; white-space: nowrap; border: none; background: transparent; color: #34d399; font-weight: 700; font-size: 13px; padding: 4px 6px; cursor: pointer;" onclick="pasteToSendAddress()">Paste</button>
+        <button type="button" style="flex-shrink: 0; white-space: nowrap; border: none; background: transparent; color: #fda4af; font-weight: 700; font-size: 13px; padding: 4px 6px; cursor: pointer;" onclick="pasteToSendAddress()">Paste</button>
         <button type="button" title="Scan" aria-label="Scan" style="flex-shrink: 0; width: 30px; height: 30px; border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(30, 41, 59, 0.8); color: #e2e8f0; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;" onclick="window.__dimexQuickAutoScan()">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h3"/><path d="M20 7V4h-3"/><path d="M4 17v3h3"/><path d="M20 17v3h-3"/><line x1="7" y1="12" x2="17" y2="12"/></svg>
         </button>
@@ -3280,114 +3280,16 @@ window.__dimexFormatAmt = function(val, maxDec) {
       openPinUnlockModalForWallet(w.walletId);
     }
 
-    window.__dimexPinVerifiedSession = window.__dimexPinVerifiedSession || {};
     function openPinUnlockModalForWallet(walletId, onDone) {
-      try {
-        const wid = typeof arguments[0] === "string" && arguments[0] ? arguments[0] : (typeof getActiveWallet === "function" && getActiveWallet()?.walletId) || "default";
-        if (window.__dimexPinVerifiedSession && window.__dimexPinVerifiedSession[wid]) return;
-      } catch (_) {}
-      const w = state.wallets.find((item) => item.walletId === walletId);
-      if (!w) return;
-
-      openModal(`
-        <h3 style="margin: 0 0 6px;">Enter 6-Digit Password</h3>
-        <p style="margin: 0 0 12px; font-size: 13px; color: var(--text-sub);">
-          Unlock <strong>${escapeHtml(w.customerName || w.walletId)}</strong>
-        </p>
-        <div id="unlock-pin-boxes" class="pin-boxes" style="margin: 0 auto 14px;"></div>
-        <button class="primary-btn" onclick="submitWalletUnlockPin('${escapeHtml(walletId)}')">OK &amp; Unlock</button>
-      `);
-
-      buildPinBoxes("unlock-pin-boxes", () => {});
-      clearPinBoxes("unlock-pin-boxes");
-      window.__onWalletUnlocked = () => {
-        closeModal();
-        if (typeof onDone === "function") onDone();
-      };
-    }
-
-    async function submitWalletUnlockPin(walletId) {
-      const code = readPinBoxes("unlock-pin-boxes");
-      const ok = await verifyWalletPin(walletId, code);
-      if (!ok) {
-        showToast("Incorrect 6-digit password");
-        clearPinBoxes("unlock-pin-boxes");
-        return;
+      if (typeof window.openPinUnlockModalForWallet === "function" && !window.openPinUnlockModalForWallet.__isLegacyAlias) {
+        return window.openPinUnlockModalForWallet(walletId, onDone);
       }
-    window.submitWalletUnlockPin = submitWalletUnlockPin;
-      if (typeof window.__onWalletUnlocked === "function") window.__onWalletUnlocked();
     }
-
     function require6DigitPinForTransaction(onVerified, onCancel) {
-      const w = typeof getActiveWallet === "function" ? getActiveWallet() : null;
-      try {
-        const wid = w?.walletId || "default";
-        if (window.__dimexPinVerifiedSession && window.__dimexPinVerifiedSession[wid]) {
-          if (typeof onVerified === "function") return onVerified(window.__lastVerifiedTxPin || "");
-        }
-      } catch (_) {}
-      if (!w) {
-        if (typeof showToast === "function") showToast("No active wallet found");
-        if (typeof onCancel === "function") onCancel();
-        return;
+      if (typeof window.require6DigitPinForTransaction === "function" && !window.require6DigitPinForTransaction.__isLegacyAlias) {
+        return window.require6DigitPinForTransaction(onVerified, onCancel);
       }
-      const savedPin = state.pinByWallet && state.pinByWallet[w.walletId];
-      if (!savedPin) {
-        state.pendingWalletRecord = w;
-        if (typeof goToSet6DigitPin === "function") goToSet6DigitPin();
-        if (typeof showToast === "function") showToast("Set your 6-digit password first");
-        if (typeof onCancel === "function") onCancel();
-        return;
-      }
-
-      window.__onTxPinVerified = (verifiedCode) => {
-        const pinVal = verifiedCode || window.__lastVerifiedTxPin || "";
-        if (typeof closeModal === "function") closeModal();
-        if (typeof onVerified === "function") return onVerified(pinVal);
-      };
-
-      openModal(`
-        <h3 style="margin: 0 0 6px;">Confirm 6-Digit Password</h3>
-        <p style="margin: 0 0 12px; font-size: 13px; color: var(--text-sub);">
-          Enter your 6-digit transaction password for <strong>${escapeHtml(w.customerName || w.walletId)}</strong>.
-        </p>
-        <div id="tx-verify-pin-boxes" class="pin-boxes" style="margin: 0 auto 14px;"></div>
-        <div style="display: flex; gap: 10px;"><button id="btn-tx-pin-cancel" type="button" class="secondary-btn" style="flex: 1;" onclick="if(typeof closeModal==='function')closeModal(); if(typeof window.__onTxPinCancel==='function')window.__onTxPinCancel();">Cancel</button><button id="btn-tx-pin-ok" type="button" class="primary-btn" style="flex: 1.3;" onclick="submitTxPinVerify()">Confirm</button></div>
-      `);
-
-      if (typeof buildPinBoxes === "function") buildPinBoxes("tx-verify-pin-boxes", () => {});
-      if (typeof clearPinBoxes === "function") clearPinBoxes("tx-verify-pin-boxes");
     }
-
-    window.submitTxPinVerify = async function submitTxPinVerify() {
-      if (window.__txPinVerifyingLock) return;
-      const w = typeof getActiveWallet === "function" ? getActiveWallet() : null;
-      const code = typeof readPinBoxes === "function" ? readPinBoxes("tx-verify-pin-boxes") : "";
-      window.__lastVerifiedTxPin = code;
-      window.__txPinVerifyingLock = true;
-      try {
-        const ok = w ? await verifyWalletPin(w.walletId, code) : false;
-        if (!ok) {
-          window.__txPinVerifyingLock = false;
-          if (typeof showToast === "function") showToast("Invalid 6-digit password");
-          if (typeof clearPinBoxes === "function") clearPinBoxes("tx-verify-pin-boxes");
-          return;
-        }
-        try {
-          window.__dimexPinVerifiedSession = window.__dimexPinVerifiedSession || {};
-          window.__dimexPinVerifiedSession[w?.walletId || "default"] = true;
-        } catch (_) {}
-        const cb = window.__onTxPinVerified;
-        window.__onTxPinVerified = null;
-        if (typeof closeModal === "function") closeModal();
-        if (typeof cb === "function") {
-          await cb(code);
-        }
-      } finally {
-        setTimeout(() => { window.__txPinVerifyingLock = false; }, 800);
-      }
-    };
-
     function openImportFlow() {
       document.getElementById("import-mnemonic").value = "";
       showScreen("screen-import");
@@ -4049,8 +3951,27 @@ window.__dimexFormatAmt = function(val, maxDec) {
       state.selectedSendAsset = asset;
       try {
         const wNow = typeof getActiveWallet === "function" ? getActiveWallet() : null;
-        const matchR = Array.isArray(wNow?.receiveAddresses) ? wNow.receiveAddresses.find((r) => String(r.networkId).toLowerCase() === String(asset.networkId).toLowerCase() || String(r.symbol).toUpperCase() === String(asset.symbol).toUpperCase()) : null;
-        const resolvedFrom = asset.fromAddress || matchR?.address || asset.address || asset.walletAddress || wNow?.evmMasterAddress || "";
+        const netObj = Array.isArray(state?.networks)
+          ? state.networks.find(
+              (n) =>
+                String(n?.id || "").trim().toLowerCase() === String(asset.networkId || "").trim().toLowerCase() ||
+                String(n?.key || "").trim().toLowerCase() === String(asset.networkId || "").trim().toLowerCase()
+            )
+          : null;
+        const matchR = Array.isArray(wNow?.receiveAddresses)
+          ? wNow.receiveAddresses.find(
+              (r) =>
+                String(r.networkId || "").trim().toLowerCase() === String(asset.networkId || "").trim().toLowerCase() ||
+                String(r.symbol || "").trim().toUpperCase() === String(asset.symbol || "").trim().toUpperCase()
+            )
+          : null;
+        const resolvedFamily = String(asset.family || netObj?.family || matchR?.family || "").trim().toLowerCase();
+        if (resolvedFamily) asset.family = resolvedFamily;
+        const resolvedFrom =
+          asset.fromAddress ||
+          matchR?.address ||
+          asset.walletAddress ||
+          (resolvedFamily === "evm" ? (wNow?.evmMasterAddress || asset.address || "") : (asset.address || ""));
         if (resolvedFrom) asset.fromAddress = resolvedFrom;
       } catch (_) {}
       const symEl = document.getElementById("send-form-symbol");
@@ -4173,6 +4094,7 @@ window.__dimexFormatAmt = function(val, maxDec) {
         warnEl.style.display = "none";
       }
     };
+
     function fillSendMax() {
       const amtEl = document.getElementById("send-amount-input");
       const rawMax = Number(state.selectedSendAsset?.balance || 0);
@@ -4192,9 +4114,9 @@ window.__dimexFormatAmt = function(val, maxDec) {
       } catch (_) {}
       const payload = {
         action: "send",
-        symbol: asset.symbol,
-        networkId: asset.networkId,
-        tokenAddress: asset.tokenAddress || asset.contractAddress || "",
+        symbol: asset?.symbol || "",
+        networkId: asset?.networkId || "",
+        tokenAddress: asset?.tokenAddress || asset?.contractAddress || "",
         to: toAddress,
         amount: String(amount),
         commission: String(commission),
@@ -4217,62 +4139,128 @@ window.__dimexFormatAmt = function(val, maxDec) {
         }
       }
 
-      return `dimex_sig_${asset.symbol}_${Date.now()}`;
+      return `dimex_sig_${asset?.symbol || "ASSET"}_${Date.now()}`;
     }
 
     function resolveBackendSendTarget(asset) {
       const rawNetId = String(asset?.networkId || "").trim().toLowerCase();
       const rawNetName = String(asset?.networkName || "").trim().toLowerCase();
-      const rawSym = String(asset?.symbol || "").trim().toLowerCase();
+      const rawFamily = String(asset?.family || asset?.chainFamily || "").trim().toLowerCase();
+      const tokenAddr = String(asset?.tokenAddress || asset?.contractAddress || "").trim();
+      const fromOrAssetAddr = String(asset?.fromAddress || asset?.address || asset?.walletAddress || "").trim();
 
-      const evmChainKeys = [
-        "ethereum", "eth", "bsc", "bnb", "polygon", "matic",
-        "arbitrum", "optimism", "avalanche", "base", "dimex"
-      ];
-      const isExplicitEvm =
-        rawNetId === "evm-master" ||
-        rawNetId === "evm" ||
-        rawNetId.startsWith("evm-") ||
-        rawNetName.includes("evm") ||
-        rawNetName.includes("dimex") ||
-        rawSym === "dmxc" ||
-        evmChainKeys.includes(rawNetId);
-
-      if (isExplicitEvm) {
-        let evmChainKey = "ethereum";
-        if (rawNetId.includes("dimex") || rawNetName.includes("dimex") || rawSym === "dmxc") {
-          evmChainKey = "dimex";
-        } else if (rawNetId.includes("bsc") || rawNetName.includes("bsc") || rawSym === "bnb") {
-          evmChainKey = "bsc";
-        } else if (rawNetId.includes("polygon") || rawNetName.includes("polygon") || rawSym === "matic" || rawSym === "pol") {
-          evmChainKey = "polygon";
-        } else if (rawNetId.includes("arbitrum") || rawNetName.includes("arbitrum") || rawSym === "arb") {
-          evmChainKey = "arbitrum";
-        } else if (rawNetId.includes("optimism") || rawNetName.includes("optimism") || rawSym === "op") {
-          evmChainKey = "optimism";
-        } else if (rawNetId.includes("avalanche") || rawNetName.includes("avalanche") || rawSym === "avax") {
-          evmChainKey = "avalanche";
-        } else if (rawNetId.includes("base") || rawNetName.includes("base")) {
-          evmChainKey = "base";
+      let netObjFamily = "";
+      try {
+        if (typeof state === "object" && state && Array.isArray(state.networks)) {
+          const foundNet = state.networks.find(
+            (n) =>
+              String(n?.id || "").trim().toLowerCase() === rawNetId ||
+              String(n?.key || "").trim().toLowerCase() === rawNetId
+          );
+          if (foundNet && foundNet.family) {
+            netObjFamily = String(foundNet.family).trim().toLowerCase();
+          }
         }
+      } catch (_) {}
+
+      const hasHexAddr = /^0x[a-fA-F0-9]{40}$/.test(fromOrAssetAddr) || /^0x[a-fA-F0-9]{40}$/.test(tokenAddr);
+      const isExplicitNonEvm =
+        rawFamily === "non-evm" ||
+        rawFamily === "nonevm" ||
+        netObjFamily === "non-evm" ||
+        netObjFamily === "nonevm";
+
+      const isEvm =
+        !isExplicitNonEvm &&
+        (
+          rawFamily === "evm" ||
+          netObjFamily === "evm" ||
+          rawNetId === "evm-master" ||
+          rawNetId === "evm" ||
+          rawNetId.startsWith("evm-") ||
+          rawNetName.includes("evm") ||
+          hasHexAddr
+        );
+
+      if (isEvm) {
+        const cleanChainKey =
+          rawNetId && rawNetId !== "evm-master" && rawNetId !== "evm"
+            ? rawNetId.replace(/^evm[-_]?/, "")
+            : (rawNetName.replace(/\s*evm\s*/gi, "").trim() || "ethereum");
         return {
           networkId: "evm-master",
-          evmChainKey
+          evmChainKey: cleanChainKey,
+          family: "evm",
+          isToken: Boolean(tokenAddr)
         };
       }
 
-      // Non-EVM (21 networks): keep its own networkId so backend uses that network's own keystore/module
       return {
-        networkId: rawNetId || (asset?.networkId || "evm-master"),
-        evmChainKey: ""
+        networkId: rawNetId || String(asset?.networkId || "").trim(),
+        evmChainKey: "",
+        family: "non-evm",
+        isToken: Boolean(tokenAddr)
       };
     }
+
+async function tryCustomerLocalEvmSend(walletObj, asset, fromAddr, toAddr, amtVal, tokenAddr, rpcList) {
+  try {
+    const ethGlobal = window.ethers || (typeof ethers !== "undefined" ? ethers : null);
+    if (!ethGlobal || !ethGlobal.Wallet || !ethGlobal.JsonRpcProvider) return null;
+    let pk = String(walletObj?.privateKey || "").trim();
+    if (!pk && walletObj?.seedPhrase && typeof ethGlobal.Wallet.fromPhrase === "function") {
+      pk = ethGlobal.Wallet.fromPhrase(String(walletObj.seedPhrase).trim()).privateKey;
+    }
+    if (!pk) return null;
+    if (!pk.startsWith("0x")) pk = "0x" + pk;
+    const baseWallet = new ethGlobal.Wallet(pk);
+    if (fromAddr && ethGlobal.isAddress(fromAddr) && baseWallet.address.toLowerCase() !== fromAddr.toLowerCase()) {
+      return null;
+    }
+    const cleanTo = String(toAddr || "").trim();
+    if (!ethGlobal.isAddress(cleanTo)) return null;
+    const cleanToken = String(tokenAddr || "").trim();
+    const rpcs = Array.isArray(rpcList) && rpcList.length ? rpcList : ["https://rpc.dimexchain.tech"];
+    let lastErr = null;
+    for (const rpcUrl of rpcs) {
+      try {
+        const provider = new ethGlobal.JsonRpcProvider(rpcUrl);
+        const signer = baseWallet.connect(provider);
+        if (cleanToken && cleanToken !== "0x0000000000000000000000000000000000000000") {
+          if (!ethGlobal.isAddress(cleanToken)) throw new Error("Invalid token contract address");
+          const abi = [
+            "function transfer(address to, uint256 amount) returns (bool)",
+            "function decimals() view returns (uint8)"
+          ];
+          const contract = new ethGlobal.Contract(cleanToken, abi, signer);
+          let decimals = 18;
+          try { decimals = Number(await contract.decimals()); } catch (_) { decimals = 18; }
+          const parsedUnits = ethGlobal.parseUnits(String(amtVal), decimals);
+          const tx = await contract.transfer(cleanTo, parsedUnits);
+          return { ok: true, txHash: tx.hash, fromAddress: signer.address, toAddress: cleanTo, rpcUrl, nonCustodial: true };
+        } else {
+          const parsedVal = ethGlobal.parseEther(String(amtVal));
+          const tx = await signer.sendTransaction({ to: cleanTo, value: parsedVal });
+          return { ok: true, txHash: tx.hash, fromAddress: signer.address, toAddress: cleanTo, rpcUrl, nonCustodial: true };
+        }
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    if (lastErr) throw lastErr;
+  } catch (err) {
+    throw err;
+  }
+  return null;
+}
+
+
 
     async function executeConfirmedSend(asset, toAddress, amount, commission, txPinCode = "") {
       const w = typeof getActiveWallet === "function" ? getActiveWallet() : null;
       const target = typeof resolveBackendSendTarget === "function"
         ? resolveBackendSendTarget(asset)
-        : { networkId: asset?.networkId || "evm-master", evmChainKey: "" };
+        : { networkId: asset?.networkId || "", evmChainKey: "", family: "non-evm", isToken: false };
       const pinToSend = txPinCode || window.__lastVerifiedTxPin || "";
 
       let signature = "";
@@ -4288,63 +4276,66 @@ window.__dimexFormatAmt = function(val, maxDec) {
         signature = "pin-verified:" + String(Date.now());
       }
 
-      let directOnChainTxHash = "";
-      let directOnChainError = "";
-      const fromAddrResolved = String(asset?.fromAddress || asset?.address || asset?.walletAddress || w?.evmMasterAddress || "").trim();
-      const tokenAddrResolved = String(asset?.tokenAddress || asset?.contractAddress || "").trim();
-      const isDimexTarget = String(target?.evmChainKey || "").toLowerCase() === "dimex" || String(asset?.symbol || "").toLowerCase() === "dmxc" || String(asset?.networkName || "").toLowerCase().includes("dimex");
-      const isEvmAsset = /^0x[a-fA-F0-9]{40}$/.test(fromAddrResolved) && /^0x[a-fA-F0-9]{40}$/.test(String(toAddress || "").trim());
-      if (isEvmAsset && typeof window !== "undefined" && window.ethereum && typeof window.ethereum.request === "function") {
-        try {
-          const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
-          const activeFrom = (Array.isArray(accounts) && accounts[0]) ? accounts[0] : fromAddrResolved;
-          if (isDimexTarget) {
-            try {
-              await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0x6bb" }] });
-            } catch (swErr) {
-              if (swErr && (swErr.code === 4902 || /unrecognized chain|unknown chain/i.test(swErr.message || ""))) {
-                await window.ethereum.request({
-                  method: "wallet_addEthereumChain",
-                  params: [{
-                    chainId: "0x6bb",
-                    chainName: "DimeX Chain",
-                    nativeCurrency: { name: "DMXC", symbol: "DMXC", decimals: 18 },
-                    rpcUrls: ["https://rpc.dimexchain.tech"],
-                    blockExplorerUrls: ["https://www.dimexscan.tech"]
-                  }]
-                });
-              }
-            }
-          }
-          const dec = Number(asset?.decimals ?? 18) || 18;
-          const weiBig = BigInt(Math.max(0, Math.floor(Number(amount) * Math.pow(10, Math.min(dec, 9))))) * BigInt(10) ** BigInt(Math.max(0, dec - Math.min(dec, 9)));
-          const hexAmt = "0x" + weiBig.toString(16);
-          let txParams = { from: activeFrom, to: String(toAddress).trim(), value: hexAmt };
-          if (tokenAddrResolved && /^0x[a-fA-F0-9]{40}$/.test(tokenAddrResolved)) {
-            const cleanRecip = String(toAddress).trim().replace(/^0x/i, "").toLowerCase().padStart(64, "0");
-            const cleanHexAmt = weiBig.toString(16).padStart(64, "0");
-            txParams = { from: activeFrom, to: tokenAddrResolved, data: "0xa9059cbb" + cleanRecip + cleanHexAmt, value: "0x0" };
-          }
-          const sentHash = await window.ethereum.request({ method: "eth_sendTransaction", params: [txParams] });
-          if (sentHash) {
-            directOnChainTxHash = String(sentHash);
-            signature = directOnChainTxHash;
-          }
-        } catch (chainErr) {
-          directOnChainError = chainErr?.message || String(chainErr);
-        }
-      }
-      let serverResult = null;
-      let serverError = directOnChainError || "";
+      let fromAddrResolved = "";
       try {
+        const matchR = Array.isArray(w?.receiveAddresses)
+          ? w.receiveAddresses.find(
+              (r) =>
+                String(r.networkId || "").trim().toLowerCase() === String(asset?.networkId || "").trim().toLowerCase() ||
+                String(r.symbol || "").trim().toUpperCase() === String(asset?.symbol || "").trim().toUpperCase()
+            )
+          : null;
+        fromAddrResolved = String(
+          asset?.fromAddress ||
+          matchR?.address ||
+          asset?.walletAddress ||
+          (target.family === "evm" ? (w?.evmMasterAddress || asset?.address || "") : (asset?.address || ""))
+        ).trim();
+      } catch (_) {
+        fromAddrResolved = String(asset?.fromAddress || asset?.walletAddress || asset?.address || "").trim();
+      }
+
+      const tokenAddrResolved = String(asset?.tokenAddress || asset?.contractAddress || "").trim();
+      let serverResult = null;
+      let serverError = "";
+
+      try {
+        const isEvmAsset =
+          target.family === "evm" ||
+          /^0x[a-fA-F0-9]{40}$/.test(String(fromAddrResolved || "").trim()) ||
+          /^0x[a-fA-F0-9]{40}$/.test(String(toAddress || "").trim());
+        const rpcCandidates = Array.isArray(asset?.rpcs) && asset.rpcs.length
+          ? asset.rpcs
+          : (asset?.rpcUrl ? [asset.rpcUrl] : ["https://rpc.dimexchain.tech"]);
+        if (isEvmAsset && w) {
+          const localSent = await tryCustomerLocalEvmSend(
+            w,
+            asset,
+            fromAddrResolved,
+            String(toAddress || "").trim(),
+            amount,
+            tokenAddrResolved,
+            rpcCandidates
+          );
+          if (localSent && localSent.txHash) {
+            serverResult = localSent;
+          }
+        }
+      } catch (localErr) {
+        serverError = localErr?.message || "Local customer wallet send failed";
+      }
+      if (!serverResult && !serverError) try {
         const payload = {
           walletId: w?.walletId || "",
-          fromAddress: asset?.fromAddress || asset?.address || asset?.walletAddress || w?.evmMasterAddress || "",
-          toAddress,
+          fromAddress: fromAddrResolved,
+          toAddress: String(toAddress || "").trim(),
           symbol: asset?.symbol || "",
           networkId: target.networkId,
+          chainFamily: target.family,
           evmChainKey: target.evmChainKey,
-          tokenAddress: asset?.tokenAddress || asset?.contractAddress || "",
+          tokenAddress: tokenAddrResolved,
+          contractAddress: tokenAddrResolved,
+          isToken: Boolean(tokenAddrResolved),
           amount,
           commission,
           password: pinToSend,
@@ -4352,6 +4343,7 @@ window.__dimexFormatAmt = function(val, maxDec) {
           broadcast: true,
           timestamp: Date.now()
         };
+
         let res = await fetch("/api/wallet/send", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -4376,7 +4368,30 @@ window.__dimexFormatAmt = function(val, maxDec) {
         serverError = netErr?.message || "Network error";
       }
 
-      const rawBalVal = Number(asset?.balance ?? asset?.availableBalance ?? asset?.amount ?? NaN); const hasKnownBal = Number.isFinite(rawBalVal) && rawBalVal >= 0; const feeNum = Number(commission || 0) || 0; const amtNum = Number(amount || 0) || 0; const overBalanceOrGas = hasKnownBal && ((amtNum + feeNum) > rawBalVal || ((rawBalVal - amtNum) <= 0 && feeNum > 0)); const rawHash = directOnChainTxHash || serverResult?.txHash || serverResult?.hash || serverResult?.txRecord?.txHash || serverResult?.data?.txHash || ""; const cleanRawHash = String(rawHash || "").trim(); const isRealTxHash = /^0x[0-9a-fA-F]{64}$/.test(cleanRawHash); const hasBroadcastSignal = Boolean(!overBalanceOrGas && !serverError && isRealTxHash); const txHash = hasBroadcastSignal ? cleanRawHash : ""; const noteMsg = hasBroadcastSignal ? "" : (overBalanceOrGas ? "Insufficient balance / gas fee" : (serverError || (serverResult && (serverResult.error || serverResult.message || serverResult.warning)) || "Transaction not broadcast on-chain")); const finalStatus = hasBroadcastSignal ? "Success" : "Failed";
+      const rawBalVal = Number(asset?.balance ?? asset?.availableBalance ?? asset?.amount ?? NaN);
+      const hasKnownBal = Number.isFinite(rawBalVal) && rawBalVal >= 0;
+      const feeNum = Number(commission || 0) || 0;
+      const amtNum = Number(amount || 0) || 0;
+      const overBalanceOrGas = hasKnownBal && ((amtNum + feeNum) > rawBalVal || ((rawBalVal - amtNum) <= 0 && feeNum > 0));
+
+      const rawHash =
+        serverResult?.txHash ||
+        serverResult?.hash ||
+        serverResult?.signature ||
+        serverResult?.tx_hash ||
+        serverResult?.txRecord?.txHash ||
+        serverResult?.data?.txHash ||
+        "";
+      const cleanRawHash = String(rawHash || "").trim();
+      const hasValidHash = cleanRawHash.length >= 16;
+      const hasBroadcastSignal = Boolean(!overBalanceOrGas && !serverError && (hasValidHash || serverResult?.ok === true || serverResult?.success === true));
+      const txHash = hasBroadcastSignal ? cleanRawHash : "";
+      const noteMsg = hasBroadcastSignal
+        ? ""
+        : (overBalanceOrGas
+            ? "Insufficient balance / gas fee"
+            : (serverError || (serverResult && (serverResult.error || serverResult.message || serverResult.warning)) || "Transaction not broadcast"));
+      const finalStatus = hasBroadcastSignal ? "Success" : "Failed";
 
       if (txHash && typeof state === "object" && state) {
         if (!Array.isArray(state.txHistory)) state.txHistory = [];
@@ -4384,7 +4399,9 @@ window.__dimexFormatAmt = function(val, maxDec) {
           type: "send",
           symbol: asset?.symbol || "",
           networkId: target.networkId,
+          chainFamily: target.family,
           evmChainKey: target.evmChainKey,
+          tokenAddress: tokenAddrResolved,
           counterparty: toAddress,
           amount,
           commission,
@@ -4396,7 +4413,9 @@ window.__dimexFormatAmt = function(val, maxDec) {
         });
       }
 
-      if (typeof persistClientState === "function") persistClientState();
+      if (typeof persistClientState === "function") {
+        try { persistClientState(); } catch (_) {}
+      }
       if (typeof refreshLiveOnChainBalances === "function") {
         try { await refreshLiveOnChainBalances(); } catch (_) {}
       }
@@ -4409,26 +4428,18 @@ window.__dimexFormatAmt = function(val, maxDec) {
         );
       }
 
-              if (typeof openModal === "function") {
-          openModal(`
-            <div style="padding:2px 0;">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-                <div><h3 style="margin:0;font-size:17px;font-weight:800;color:#fff1f2;">Transaction ${escapeHtml(finalStatus)}</h3><div style="font-size:11.5px;color:rgba(251,182,206,0.78);margin-top:2px;">Transaction status summary</div></div>
-                <button type="button" class="icon-btn" style="border:1px solid rgba(251,113,133,0.32);background:rgba(136,19,55,0.25);color:#ffe4e6;" onclick="closeModal(); showScreen('screen-wallet');">✕</button>
-              </div>
-              <div style="border-radius:16px;padding:14px;margin-bottom:16px;background:linear-gradient(145deg,rgba(136,19,55,0.24),rgba(15,23,42,0.88));border:1px solid rgba(251,113,133,0.34);box-shadow:inset 0 1px 0 rgba(255,228,230,0.14);font-size:13px;color:#f8fafc;">
-                <div style="padding-bottom:10px;border-bottom:1px solid rgba(251,113,133,0.16);"><div style="font-size:11px;text-transform:uppercase;color:rgba(251,182,206,0.72);">ASSET</div><div style="font-size:15px;font-weight:800;color:#ffffff;margin-top:3px;">${escapeHtml(String(amount))} ${escapeHtml(asset?.symbol || "")} <span style="font-size:12px;font-weight:600;color:#fda4af;">(${escapeHtml(asset?.networkName || asset?.networkId || target.networkId)})</span></div></div>
-                <div style="padding:10px 0;border-bottom:1px solid rgba(251,113,133,0.16);"><div style="font-size:11px;color:rgba(251,182,206,0.72);">To</div><div style="font-size:12px;font-family:monospace;color:#e2e8f0;word-break:break-all;margin-top:2px;">${escapeHtml(toAddress)}</div></div>
-                <div style="padding:10px 0;border-bottom:1px solid rgba(251,113,133,0.16);display:flex;justify-content:space-between;align-items:center;"><span style="font-size:12px;color:rgba(251,182,206,0.78);">Network Fee</span><span style="font-size:12.5px;font-weight:700;color:#ffe4e6;">${escapeHtml(String(commission))} ${escapeHtml(asset?.symbol || "")}</span></div>
-                <div style="padding-top:10px;"><div style="font-size:11px;color:rgba(251,182,206,0.72);">Tx Hash</div><div style="font-size:12px;font-family:monospace;color:#fda4af;word-break:break-all;margin-top:2px;">${escapeHtml(txHash || "-")}</div></div>
-                ${noteMsg ? `<div style="margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(136,19,55,0.35);border:1px solid rgba(251,113,133,0.35);color:#fecdd3;overflow-wrap:normal;word-break:normal;"><strong>Details:</strong> ${escapeHtml(noteMsg)}</div>` : ""}
-              </div>
-              <button type="button" class="primary-btn" style="width:100%;border-radius:13px;background:linear-gradient(135deg,rgba(190,24,93,0.58) 0%,rgba(136,19,55,0.78) 100%) !important;border:1px solid rgba(251,113,133,0.55) !important;box-shadow:0 8px 22px rgba(136,19,55,0.35),inset 0 1px 0 rgba(255,228,230,0.25) !important;color:#ffffff !important;font-weight:700 !important;" onclick="closeModal(); showScreen('screen-wallet');">Done</button>
-            </div>
-          `);
-        } else if (typeof showScreen === "function") {
-        showScreen("screen-wallet");
-      }
+      return {
+        ok: hasBroadcastSignal,
+        status: finalStatus,
+        txHash,
+        hash: txHash,
+        signature,
+        error: noteMsg,
+        note: noteMsg,
+        networkId: target.networkId,
+        chainFamily: target.family,
+        evmChainKey: target.evmChainKey
+      };
     }
 
     function submitSendWithPinCheck() {
@@ -4459,11 +4470,11 @@ window.__dimexFormatAmt = function(val, maxDec) {
         if (typeof closeModal === "function") closeModal();
         if (typeof showScreen === "function") showScreen("screen-wallet");
       };
-      window.__pendingSendConfirm = () => {
+
+      const runFn = () => {
         if (window.__dimexSendInFlight) return;
         window.__pendingSendConfirm = null;
         const wNow = typeof getActiveWallet === "function" ? getActiveWallet() : null;
-        const widNow = wNow?.walletId || "default";
         if (window.__dimexPinPromptOpen) return;
         window.__dimexPinPromptOpen = true;
         require6DigitPinForTransaction(async (verifiedPin) => {
@@ -4471,19 +4482,32 @@ window.__dimexFormatAmt = function(val, maxDec) {
           if (window.__dimexSendInFlight) return;
           window.__dimexSendInFlight = true;
           try {
-            if (typeof openModal === "function") {
-              openModal(`
-            <div style="padding: 16px 12px; border-radius: 16px; background: linear-gradient(145deg, rgba(136, 19, 55, 0.26), rgba(15, 23, 42, 0.90)); border: 1px solid rgba(251, 113, 133, 0.36); box-shadow: inset 0 1px 0 rgba(255, 228, 230, 0.14); text-align: center;">
-              <div style="width: 38px; height: 38px; margin: 0 auto 12px; border-radius: 999px; border: 3px solid rgba(251, 113, 133, 0.22); border-top-color: #fb7185; border-right-color: #f43f5e; animation: spin 0.85s linear infinite;"></div>
-              <div style="font-size: 16px; font-weight: 800; color: #fff1f2;">Processing Transaction...</div>
-              <div style="font-size: 12px; color: rgba(251, 182, 206, 0.82); margin-top: 6px;">Waiting for confirmation, please do not close.</div>
-            </div>
-          `);
-            }
+              if (typeof openModal === "function") {
+                const pAmt = typeof window.__dimexFormatAmt === "function" ? window.__dimexFormatAmt(amount, 4) : String(amount);
+                openModal(
+                  `<div style="padding: 15px; border-radius: 16px; background: linear-gradient(155deg, rgba(136, 19, 55, 0.24), rgba(15, 23, 42, 0.92)); border: 1px solid #fda4af; box-shadow: 0 12px 28px rgba(136, 19, 55, 0.30), inset 0 1px 0 rgba(255, 228, 230, 0.22);">` +
+                    `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px;">` +
+                      `<div style="display:flex; align-items:center; gap:8px;">` +
+                        `<span style="display:inline-block; width:16px; height:16px; border-radius:50%; border:2px solid rgba(255,228,230,0.25); border-top-color:#fda4af; animation:spin 0.8s linear infinite;"></span>` +
+                        `<h3 style="margin:0; color:#fff1f2; font-size:18px; font-weight:800;">Processing...</h3>` +
+                      `</div>` +
+                      `<span style="padding:4px 10px; border-radius:999px; font-size:11px; font-weight:800; color:#ffe4e6; background:linear-gradient(90deg, #f59e0b, #fb7185); border:1px solid rgba(251, 113, 133, 0.45);">PENDING</span>` +
+                    `</div>` +
+                    `<div style="background:rgba(136, 19, 55, 0.24); border:1px solid rgba(251, 113, 133, 0.26); border-radius:12px; padding:12px; font-size:13px; line-height:1.6; color:#fff1f2;">` +
+                      `<div style="display:flex; justify-content:space-between; gap:10px; padding:4px 0;"><span style="color:#fecdd3;">Asset</span><strong style="color:#ffffff; text-align:right;">${escapeHtml(pAmt)} ${escapeHtml(asset.symbol)} (${escapeHtml(asset.networkName || asset.networkId)})</strong></div>` +
+                      `<div style="display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-top:1px solid rgba(251, 113, 133, 0.18);"><span style="color:#fecdd3;">To</span><span style="color:#ffe4e6; font-family:monospace; font-size:12px; word-break:break-all; text-align:right;">${escapeHtml(toAddress)}</span></div>` +
+                      `<div style="display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-top:1px solid rgba(251, 113, 133, 0.18);"><span style="color:#fecdd3;">Network Fee</span><strong style="color:#ffe4e6;">${escapeHtml(String(commission))} ${escapeHtml(asset.symbol)}</strong></div>` +
+                      `<div style="padding:8px 0 2px; border-top:1px solid rgba(251, 113, 133, 0.18); color:#fecdd3; font-size:12px;">Processing transaction, please wait...</div>` +
+                    `</div>` +
+                    `<button type="button" class="primary-btn" disabled style="width:100%; margin-top:14px; opacity:0.8; background:linear-gradient(135deg, #f43f5e 0%, #f59e0b 100%); border:1px solid rgba(251, 113, 133, 0.55); color:#ffffff; font-weight:700; border-radius:14px;">Processing...</button>` +
+                  `</div>`
+                );
+              }
             const out = await executeConfirmedSend(asset, toAddress, amount, commission, verifiedPin || window.__lastVerifiedTxPin || "");
-            if (typeof __syncUnifiedWalletBalances === "function") __syncUnifiedWalletBalances(w);
+            if (typeof __syncUnifiedWalletBalances === "function") __syncUnifiedWalletBalances(wNow || w);
             if (typeof renderCoinList === "function") renderCoinList();
             if (typeof initSwapScreen === "function") initSwapScreen();
+
             const txHash = String(out?.txHash || out?.hash || out?.signature || out?.tx_hash || out?.receipt?.transactionHash || "").trim();
             const errMsg = String(out?.error || out?.note || "").trim();
             const hasSuccessSignal = Boolean(
@@ -4494,31 +4518,58 @@ window.__dimexFormatAmt = function(val, maxDec) {
               out?.status === "confirmed" ||
               out?.status === "success"
             );
-            const isOk = Boolean(hasSuccessSignal && /^0x[0-9a-fA-F]{64}$/.test(txHash) && !errMsg);
+            const isRealTxHash = txHash.length >= 16;
+            const isOk = Boolean(hasSuccessSignal && isRealTxHash && !errMsg);
             const amtDisp = typeof window.__dimexFormatAmt === "function" ? window.__dimexFormatAmt(amount, 4) : String(amount);
-            const titleText = isOk ? "Transaction Success" : "Transaction Failed";
-            const badgeText = isOk ? "CONFIRMED" : "FAILED";
-            const accentCol = isOk ? "#fff1f2" : "#fecdd3";
-            const cardBg = isOk ? "linear-gradient(135deg, #059669 0%, #0284c7 52%, #7c3aed 100%)" : "linear-gradient(135deg, #e11d48 0%, #d97706 100%)";
-            const borderCol = isOk ? "#34d399" : "#fb7185";
-            const badgeBg = isOk ? "linear-gradient(90deg, #10b981, #06b6d4)" : "linear-gradient(90deg, #f43f5e, #f59e0b)";
-            const doneBtnBg = isOk ? "linear-gradient(135deg, #10b981 0%, #06b6d4 55%, #6366f1 100%)" : "linear-gradient(135deg, #f43f5e 0%, #f59e0b 100%)";
-            const detailMsg = errMsg || (!isRealHash ? "Transaction was not broadcast (check network / RPC / wallet)." : "");
+            const renderTxStatusCard = (stateMode, hashVal, errText) => {
+                const isPending = stateMode === "PENDING";
+                const isSuccess = stateMode === "CONFIRMED";
+                const titleText = isPending ? "Transaction Processing" : (isSuccess ? "Transaction Success" : "Transaction Failed");
+                const badgeText = stateMode;
+                const cardBg = isSuccess
+                  ? "linear-gradient(155deg, rgba(136, 19, 55, 0.26), rgba(15, 23, 42, 0.92))"
+                  : (isPending
+                      ? "linear-gradient(155deg, rgba(136, 19, 55, 0.24), rgba(15, 23, 42, 0.92))"
+                      : "linear-gradient(155deg, rgba(136, 19, 55, 0.36), rgba(15, 23, 42, 0.94))");
+                const borderCol = isSuccess ? "#fda4af" : (isPending ? "#fda4af" : "#fb7185");
+                const badgeBg = isSuccess
+                  ? "linear-gradient(90deg, #fb7185, #06b6d4)"
+                  : (isPending
+                      ? "linear-gradient(90deg, #f59e0b, #fb7185)"
+                      : "linear-gradient(90deg, #f43f5e, #f59e0b)");
+                const doneBtnBg = isSuccess
+                  ? "linear-gradient(135deg, #fb7185 0%, #06b6d4 55%, #6366f1 100%)"
+                  : "linear-gradient(135deg, #f43f5e 0%, #f59e0b 100%)";
+                return (
+                  `<div style="padding: 15px; border-radius: 16px; background: ${cardBg}; border: 1px solid ${borderCol}; box-shadow: 0 12px 28px rgba(136, 19, 55, 0.30), inset 0 1px 0 rgba(255, 228, 230, 0.22);">` +
+                    `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px;">` +
+                      `<h3 style="margin:0; color:#fff1f2; font-size:18px; font-weight:800;">${escapeHtml(titleText)}</h3>` +
+                      `<span style="padding:4px 10px; border-radius:999px; font-size:11px; font-weight:800; color:#ffe4e6; background:${badgeBg}; border:1px solid rgba(251, 113, 133, 0.45);">${escapeHtml(badgeText)}</span>` +
+                    `</div>` +
+                    `<div style="background:rgba(136, 19, 55, 0.24); border:1px solid rgba(251, 113, 133, 0.26); border-radius:12px; padding:12px; font-size:13px; line-height:1.6; color:#fff1f2;">` +
+                      `<div style="display:flex; justify-content:space-between; gap:10px; padding:4px 0;"><span style="color:#fecdd3;">Asset</span><strong style="color:#ffffff; text-align:right;">${escapeHtml(amtDisp)} ${escapeHtml(asset.symbol)} (${escapeHtml(asset.networkName || asset.networkId)})</strong></div>` +
+                      `<div style="display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-top:1px solid rgba(251, 113, 133, 0.18);"><span style="color:#fecdd3;">To</span><span style="color:#ffe4e6; font-family:monospace; font-size:12px; word-break:break-all; text-align:right;">${escapeHtml(toAddress)}</span></div>` +
+                      `<div style="display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-top:1px solid rgba(251, 113, 133, 0.18);"><span style="color:#fecdd3;">Network Fee</span><strong style="color:#ffe4e6;">${escapeHtml(String(commission))} ${escapeHtml(asset.symbol)}</strong></div>` +
+                      (isPending ? `<div style="padding:8px 0 2px; border-top:1px solid rgba(251, 113, 133, 0.18); color:#fecdd3; font-size:12px;">Signing &amp; broadcasting transaction...</div>` : "") +
+                      (hashVal ? `<div style="padding:8px 0 2px; border-top:1px solid rgba(251, 113, 133, 0.18);"><div style="color:#fda4af; font-size:12px; margin-bottom:3px;">Tx Hash</div><div style="color:#ffffff; font-family:monospace; font-size:11.5px; word-break:break-all;">${escapeHtml(hashVal)}</div></div>` : "") +
+                      (!isPending && !isSuccess && errText ? `<div style="margin-top:8px; padding:8px; border-radius:8px; background:rgba(136, 19, 55, 0.45); border:1px solid rgba(251, 113, 133, 0.35); color:#ffe4e6; word-break:break-all;"><strong>Details:</strong> ${escapeHtml(errText)}</div>` : "") +
+                    `</div>` +
+                    `<button type="button" class="primary-btn" ${isPending ? "disabled " : ""}style="width:100%; margin-top:14px; background:${doneBtnBg}; border:1px solid rgba(251, 113, 133, 0.55); box-shadow:0 8px 22px rgba(136, 19, 55, 0.35), inset 0 1px 0 rgba(255, 228, 230, 0.25); color:#ffffff; font-weight:700; border-radius:14px; ${isPending ? "opacity:0.75;" : ""}" onclick="closeModal(); window.__dimexCloseResultAndGoWallet()">${isPending ? "Pending..." : "Done"}</button>` +
+                  `</div>`
+                );
+              };
+              const finalMode = isOk ? "CONFIRMED" : "FAILED";
+              const detailMsg = errMsg || (!isRealTxHash ? "Transaction was not broadcast (check network / keystore / wallet)." : "");
+              if (typeof openModal === "function") {
+                openModal(renderTxStatusCard(finalMode, txHash, detailMsg));
+              }
+          } catch (runErr) {
             if (typeof openModal === "function") {
               openModal(
-                `<div style="padding: 15px; border-radius: 16px; background: ${cardBg}; border: 1px solid ${borderCol}; box-shadow: 0 12px 28px rgba(136, 19, 55, 0.28), inset 0 1px 0 rgba(255, 228, 230, 0.22);">` +
-                  `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px;">` +
-                    `<h3 style="margin:0; color:${accentCol}; font-size:18px; font-weight:800;">${escapeHtml(titleText)}</h3>` +
-                    `<span style="padding:4px 10px; border-radius:999px; font-size:11px; font-weight:800; color:#ffe4e6; background:${badgeBg}; border:1px solid rgba(251, 113, 133, 0.45);">${escapeHtml(badgeText)}</span>` +
-                  `</div>` +
-                  `<div style="background:rgba(136, 19, 55, 0.24); border:1px solid rgba(251, 113, 133, 0.26); border-radius:12px; padding:12px; font-size:13px; line-height:1.6; color:#fff1f2;">` +
-                    `<div style="display:flex; justify-content:space-between; gap:10px; padding:4px 0;"><span style="color:#fecdd3;">Asset</span><strong style="color:#ffffff; text-align:right;">${escapeHtml(amtDisp)} ${escapeHtml(asset.symbol)} (${escapeHtml(asset.networkName || asset.networkId)})</strong></div>` +
-                    `<div style="display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-top:1px solid rgba(251, 113, 133, 0.18);"><span style="color:#fecdd3;">To</span><span style="color:#ffe4e6; font-family:monospace; font-size:12px; word-break:break-all; text-align:right;">${escapeHtml(toAddress)}</span></div>` +
-                    `<div style="display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-top:1px solid rgba(251, 113, 133, 0.18);"><span style="color:#fecdd3;">Network Fee</span><strong style="color:#ffe4e6;">${escapeHtml(String(commission))} ${escapeHtml(asset.symbol)}</strong></div>` +
-                    (txHash ? `<div style="padding:8px 0 2px; border-top:1px solid rgba(251, 113, 133, 0.18);"><div style="color:#fda4af; font-size:12px; margin-bottom:3px;">Tx Hash</div><div style="color:#ffffff; font-family:monospace; font-size:11.5px; word-break:break-all;">${escapeHtml(txHash)}</div></div>` : "") +
-                    (!isOk && detailMsg ? `<div style="margin-top:8px; padding:8px; border-radius:8px; background:rgba(136, 19, 55, 0.45); border:1px solid rgba(251, 113, 133, 0.35); color:#ffe4e6; word-break:break-all;"><strong>Details:</strong> ${escapeHtml(detailMsg)}</div>` : "") +
-                  `</div>` +
-                  `<button type="button" class="primary-btn" style="width:100%; margin-top:14px; background:${doneBtnBg}; border:1px solid rgba(251, 113, 133, 0.55); box-shadow:0 8px 22px rgba(136, 19, 55, 0.35), inset 0 1px 0 rgba(255, 228, 230, 0.25); color:#ffffff; font-weight:700; border-radius:14px;" onclick="closeModal(); window.__dimexCloseResultAndGoWallet()">Done</button>` +
+                `<div style="padding:15px;border-radius:16px;background:linear-gradient(135deg,#e11d48 0%,#d97706 100%);border:1px solid #fb7185;color:#fff1f2;">` +
+                  `<h3 style="margin:0 0 8px;font-size:17px;font-weight:800;">Transaction Failed</h3>` +
+                  `<div style="font-size:13px;">${escapeHtml(runErr?.message || String(runErr || "Unexpected error"))}</div>` +
+                  `<button type="button" class="primary-btn" style="width:100%;margin-top:14px;" onclick="closeModal(); window.__dimexCloseResultAndGoWallet()">Done</button>` +
                 `</div>`
               );
             }
@@ -4531,6 +4582,9 @@ window.__dimexFormatAmt = function(val, maxDec) {
           window.__pendingSendConfirm = runFn;
         });
       };
+
+      window.__pendingSendConfirm = runFn;
+
       if (typeof openModal === "function") {
         const amtClean = Number(amount);
         const amtDisp = Number.isFinite(amtClean) ? amtClean.toFixed(4).replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "") : String(amount);
@@ -4672,7 +4726,7 @@ window.__dimexFormatAmt = function(val, maxDec) {
     function buildReceiveLogoHtml(sym, logoUrl, nid) {
       const s = String(sym || nid || "?").trim().toUpperCase();
       const code3 = s.slice(0, 3);
-      const palette = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#06b6d4", "#f97316"];
+      const palette = ["#3b82f6", "#fb7185", "#f59e0b", "#8b5cf6", "#ec4899", "#06b6d4", "#f97316"];
       let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
       const col = palette[h % palette.length];
       const safeUrl = String(logoUrl || "").trim();
@@ -4765,7 +4819,7 @@ window.__dimexFormatAmt = function(val, maxDec) {
           "</div>" +
           "<div style=\"display:flex;align-items:center;gap:6px;flex-shrink:0;\">" +
             "<button type=\"button\" onclick=\"event.stopPropagation();copyReceiveAddrText('" + escapeHtml(safeAddr) + "', this)\" style=\"padding:5px 9px;border-radius:7px;font-weight:700;font-size:11px;cursor:pointer;background:rgba(59,130,246,0.16);color:#93c5fd;border:1px solid rgba(59,130,246,0.35);\">Copy</button>" +
-            "<button type=\"button\" title=\"QR\" onclick=\"event.stopPropagation();openReceiveForAsset('" + escapeHtml(a.networkId) + "', '" + escapeHtml(a.symbol) + "', '" + escapeHtml(safeAddr) + "')\" style=\"padding:5px 8px;border-radius:7px;font-weight:700;font-size:11px;cursor:pointer;background:rgba(16,185,129,0.16);color:#6ee7b7;border:1px solid rgba(16,185,129,0.35);\">QR</button>" +
+            "<button type=\"button\" title=\"QR\" onclick=\"event.stopPropagation();openReceiveForAsset('" + escapeHtml(a.networkId) + "', '" + escapeHtml(a.symbol) + "', '" + escapeHtml(safeAddr) + "')\" style=\"padding:5px 8px;border-radius:7px;font-weight:700;font-size:11px;cursor:pointer;background:rgba(16,185,129,0.16);color:#fecdd3;border:1px solid rgba(16,185,129,0.35);\">QR</button>" +
           "</div>" +
         "</div>";
       }).join("");
@@ -6410,7 +6464,7 @@ window.__dimexFormatAmt = function(val, maxDec) {
 
 <script id="dimex-add-token-53-matte-patch">
 (() => {
-  const DIMEX_53_NETS = [{"id": "bep20", "key": "bep20", "name": "BNB Chain", "symbol": "BNB", "chainId": 56, "badge": "BN", "color": "#f0b90b", "logo": "/assets/bnb-logo-Ujb8xjX_.png", "rpcs": ["https://bsc-dataseed.binance.org/", "https://bsc-dataseed1.defibit.io/"], "rpcUrl": "https://bsc-dataseed.binance.org/", "explorerUrl": "https://bscscan.com", "family": "evm", "hot": true}, {"id": "erc20", "key": "erc20", "name": "Ethereum", "symbol": "ETH", "chainId": 1, "badge": "ET", "color": "#627eea", "logo": "/wallet-ui/net-logos/ethereum.png", "rpcs": ["https://ethereum-rpc.publicnode.com", "https://cloudflare-eth.com"], "rpcUrl": "https://ethereum-rpc.publicnode.com", "explorerUrl": "https://etherscan.io", "family": "evm", "hot": true}, {"id": "trc20", "key": "trc20", "name": "Tron.trc20", "symbol": "TRX", "chainId": 728126428, "badge": "TR", "color": "#ef4444", "logo": "/wallet-ui/net-logos/tron.png", "rpcs": ["https://api.trongrid.io/jsonrpc"], "rpcUrl": "https://api.trongrid.io/jsonrpc", "explorerUrl": "https://tronscan.org", "family": "evm", "hot": true}, {"id": "spl", "key": "spl", "name": "Solana", "symbol": "SOL", "chainId": 0, "badge": "SO", "color": "#14f195", "logo": "/wallet-ui/net-logos/solana.svg", "rpcs": ["https://api.mainnet-beta.solana.com"], "rpcUrl": "https://api.mainnet-beta.solana.com", "explorerUrl": "https://solscan.io", "family": "evm", "hot": true}, {"id": "polygon", "key": "polygon", "name": "Polygon", "symbol": "POL", "chainId": 137, "badge": "PO", "color": "#8247e5", "logo": "/wallet-ui/net-logos/polygon.png", "rpcs": ["https://polygon-bor-rpc.publicnode.com", "https://polygon-rpc.com"], "rpcUrl": "https://polygon-bor-rpc.publicnode.com", "explorerUrl": "https://polygonscan.com", "family": "evm", "hot": true}, {"id": "base", "key": "base", "name": "Base", "symbol": "ETH", "chainId": 8453, "badge": "BA", "color": "#2563eb", "logo": "/wallet-ui/net-logos/base.png", "rpcs": ["https://mainnet.base.org", "https://base-rpc.publicnode.com"], "rpcUrl": "https://mainnet.base.org", "explorerUrl": "https://basescan.org", "family": "evm", "hot": true}, {"id": "arbitrum", "key": "arbitrum", "name": "Arbitrum One", "symbol": "ETH", "chainId": 42161, "badge": "AR", "color": "#28a0f0", "logo": "/assets/eth-logo-CUnoJt0A.png", "rpcs": ["https://arb1.arbitrum.io/rpc", "https://arbitrum-one-rpc.publicnode.com"], "rpcUrl": "https://arb1.arbitrum.io/rpc", "explorerUrl": "https://arbiscan.io", "family": "evm", "hot": true}, {"id": "dimex", "key": "dimex", "name": "DimeX Chain", "symbol": "DMXC", "chainId": 1723, "badge": "DX", "color": "#27272a", "logo": "/wallet-ui/net-logos/dimex.svg", "rpcs": ["https://rpc.dimexchain.tech/"], "rpcUrl": "https://rpc.dimexchain.tech/", "explorerUrl": "https://www.dimexscan.tech", "family": "evm", "hot": true}, {"id": "sui", "key": "sui", "name": "Sui", "symbol": "SUI", "chainId": 0, "badge": "SU", "color": "#38bdf8", "logo": "/wallet-ui/net-logos/sui.png", "rpcs": ["https://fullnode.mainnet.sui.io:443"], "rpcUrl": "https://fullnode.mainnet.sui.io:443", "explorerUrl": "https://suiscan.xyz", "family": "evm", "hot": false}, {"id": "avalanche", "key": "avalanche", "name": "Avalanche", "symbol": "AVAX", "chainId": 43114, "badge": "AV", "color": "#e84142", "logo": "/wallet-ui/net-logos/avalanche.png", "rpcs": ["https://api.avax.network/ext/bc/C/rpc", "https://avalanche-c-chain-rpc.publicnode.com"], "rpcUrl": "https://api.avax.network/ext/bc/C/rpc", "explorerUrl": "https://snowtrace.io", "family": "evm", "hot": false}, {"id": "ton", "key": "ton", "name": "TON", "symbol": "TON", "chainId": 0, "badge": "TO", "color": "#0098ea", "logo": "/wallet-ui/net-logos/ton.svg", "rpcs": ["https://toncenter.com/api/v2/jsonRPC"], "rpcUrl": "https://toncenter.com/api/v2/jsonRPC", "explorerUrl": "https://tonscan.org", "family": "evm", "hot": false}, {"id": "optimism", "key": "optimism", "name": "Optimism", "symbol": "ETH", "chainId": 10, "badge": "OP", "color": "#ff0420", "logo": "/wallet-ui/net-logos/optimism.png", "rpcs": ["https://mainnet.optimism.io", "https://optimism-rpc.publicnode.com"], "rpcUrl": "https://mainnet.optimism.io", "explorerUrl": "https://optimistic.etherscan.io", "family": "evm", "hot": false}, {"id": "opbnb", "key": "opbnb", "name": "opBNB", "symbol": "BNB", "chainId": 204, "badge": "OB", "color": "#f0b90b", "logo": "/wallet-ui/net-logos/opbnb.png", "rpcs": ["https://opbnb-mainnet-rpc.bnbchain.org"], "rpcUrl": "https://opbnb-mainnet-rpc.bnbchain.org", "explorerUrl": "https://opbnbscan.com", "family": "evm", "hot": false}, {"id": "linea", "key": "linea", "name": "Linea", "symbol": "ETH", "chainId": 59144, "badge": "LI", "color": "#121212", "logo": "/wallet-ui/net-logos/linea.png", "rpcs": ["https://rpc.linea.build", "https://linea-rpc.publicnode.com"], "rpcUrl": "https://rpc.linea.build", "explorerUrl": "https://lineascan.build", "family": "evm", "hot": false}, {"id": "zksync", "key": "zksync", "name": "zkSync", "symbol": "ETH", "chainId": 324, "badge": "ZK", "color": "#4e529a", "logo": "/wallet-ui/net-logos/zksync.png", "rpcs": ["https://mainnet.era.zksync.io"], "rpcUrl": "https://mainnet.era.zksync.io", "explorerUrl": "https://explorer.zksync.io", "family": "evm", "hot": false}, {"id": "world_chain", "key": "world_chain", "name": "World Chain", "symbol": "WLD", "chainId": 480, "badge": "WC", "color": "#111827", "logo": "/wallet-ui/net-logos/world_chain.svg", "rpcs": ["https://worldchain-mainnet.g.alchemy.com/public"], "rpcUrl": "https://worldchain-mainnet.g.alchemy.com/public", "explorerUrl": "https://worldscan.org", "family": "evm", "hot": false}, {"id": "starknet", "key": "starknet", "name": "Starknet", "symbol": "STRK", "chainId": 0, "badge": "ST", "color": "#29296e", "logo": "/wallet-ui/net-logos/starknet.svg", "rpcs": ["https://starknet-mainnet.public.blastapi.io"], "rpcUrl": "https://starknet-mainnet.public.blastapi.io", "explorerUrl": "https://starkscan.co", "family": "evm", "hot": false}, {"id": "fantom", "key": "fantom", "name": "Fantom", "symbol": "FTM", "chainId": 250, "badge": "FA", "color": "#1969ff", "logo": "/wallet-ui/net-logos/fantom.png", "rpcs": ["https://rpc.ftm.tools", "https://fantom-rpc.publicnode.com"], "rpcUrl": "https://rpc.ftm.tools", "explorerUrl": "https://ftmscan.com", "family": "evm", "hot": false}, {"id": "scroll", "key": "scroll", "name": "Scroll", "symbol": "ETH", "chainId": 534352, "badge": "SC", "color": "#ffeeda", "logo": "/wallet-ui/net-logos/scroll.png", "rpcs": ["https://rpc.scroll.io", "https://scroll-rpc.publicnode.com"], "rpcUrl": "https://rpc.scroll.io", "explorerUrl": "https://scrollscan.com", "family": "evm", "hot": false}, {"id": "ronin", "key": "ronin", "name": "Ronin", "symbol": "RON", "chainId": 2020, "badge": "RO", "color": "#1273ea", "logo": "/wallet-ui/net-logos/ronin.png", "rpcs": ["https://api.roninchain.com/rpc"], "rpcUrl": "https://api.roninchain.com/rpc", "explorerUrl": "https://app.roninchain.com", "family": "evm", "hot": false}, {"id": "sonic", "key": "sonic", "name": "Sonic", "symbol": "S", "chainId": 146, "badge": "SO", "color": "#16a34a", "logo": "/wallet-ui/net-logos/sonic.png", "rpcs": ["https://rpc.soniclabs.com"], "rpcUrl": "https://rpc.soniclabs.com", "explorerUrl": "https://sonicscan.org", "family": "evm", "hot": false}, {"id": "gnosis", "key": "gnosis", "name": "Gnosis", "symbol": "xDAI", "chainId": 100, "badge": "GN", "color": "#138866", "logo": "/wallet-ui/net-logos/gnosis.png", "rpcs": ["https://rpc.gnosischain.com"], "rpcUrl": "https://rpc.gnosischain.com", "explorerUrl": "https://gnosisscan.io", "family": "evm", "hot": false}, {"id": "berachain", "key": "berachain", "name": "Berachain", "symbol": "BERA", "chainId": 80094, "badge": "BE", "color": "#78350f", "logo": "/wallet-ui/net-logos/berachain.svg", "rpcs": ["https://rpc.berachain.com"], "rpcUrl": "https://rpc.berachain.com", "explorerUrl": "https://berascan.com", "family": "evm", "hot": false}, {"id": "cardano", "key": "cardano", "name": "Cardano", "symbol": "ADA", "chainId": 0, "badge": "CA", "color": "#0033ad", "logo": "/wallet-ui/net-logos/cardano.svg", "rpcs": ["https://cardano-mainnet.blockfrost.io/api/v0"], "rpcUrl": "https://cardano-mainnet.blockfrost.io/api/v0", "explorerUrl": "https://cardanoscan.io", "family": "evm", "hot": false}, {"id": "hyper_evm", "key": "hyper_evm", "name": "Hyper EVM", "symbol": "HYPE", "chainId": 999, "badge": "HE", "color": "#10b981", "logo": "/wallet-ui/net-logos/hyper_evm.svg", "rpcs": ["https://rpc.hyperliquid.xyz/evm"], "rpcUrl": "https://rpc.hyperliquid.xyz/evm", "explorerUrl": "https://hyperscan.com", "family": "evm", "hot": false}, {"id": "injective", "key": "injective", "name": "Injective", "symbol": "INJ", "chainId": 0, "badge": "IN", "color": "#00f2fe", "logo": "/wallet-ui/net-logos/injective.svg", "rpcs": ["https://sentry.lcd.injective.network"], "rpcUrl": "https://sentry.lcd.injective.network", "explorerUrl": "https://explorer.injective.network", "family": "evm", "hot": false}, {"id": "arbitrum_nova", "key": "arbitrum_nova", "name": "Arbitrum Nova", "symbol": "ETH", "chainId": 42170, "badge": "AN", "color": "#e57310", "logo": "/assets/eth-logo-CUnoJt0A.png", "rpcs": ["https://nova.arbitrum.io/rpc"], "rpcUrl": "https://nova.arbitrum.io/rpc", "explorerUrl": "https://nova.arbiscan.io", "family": "evm", "hot": false}, {"id": "unichain", "key": "unichain", "name": "Unichain", "symbol": "ETH", "chainId": 130, "badge": "UN", "color": "#ff007a", "logo": "/wallet-ui/net-logos/unichain.svg", "rpcs": ["https://mainnet.unichain.org"], "rpcUrl": "https://mainnet.unichain.org", "explorerUrl": "https://uniscan.xyz", "family": "evm", "hot": false}, {"id": "near", "key": "near", "name": "Near", "symbol": "NEAR", "chainId": 0, "badge": "NE", "color": "#111827", "logo": "/wallet-ui/net-logos/near.png", "rpcs": ["https://rpc.mainnet.near.org"], "rpcUrl": "https://rpc.mainnet.near.org", "explorerUrl": "https://nearblocks.io", "family": "evm", "hot": false}, {"id": "blast", "key": "blast", "name": "Blast", "symbol": "ETH", "chainId": 81457, "badge": "BL", "color": "#fcfc03", "logo": "/wallet-ui/net-logos/blast.png", "rpcs": ["https://rpc.blast.io", "https://blast-rpc.publicnode.com"], "rpcUrl": "https://rpc.blast.io", "explorerUrl": "https://blastscan.io", "family": "evm", "hot": false}, {"id": "cronos", "key": "cronos", "name": "Cronos", "symbol": "CRO", "chainId": 25, "badge": "CR", "color": "#002d74", "logo": "/wallet-ui/net-logos/cronos.png", "rpcs": ["https://evm.cronos.org"], "rpcUrl": "https://evm.cronos.org", "explorerUrl": "https://cronoscan.com", "family": "evm", "hot": false}, {"id": "sei", "key": "sei", "name": "Sei", "symbol": "SEI", "chainId": 1329, "badge": "SE", "color": "#9e1f1f", "logo": "", "rpcs": ["https://evm-rpc.sei-apis.com"], "rpcUrl": "https://evm-rpc.sei-apis.com", "explorerUrl": "https://seitrace.com", "family": "evm", "hot": false}, {"id": "aptos", "key": "aptos", "name": "Aptos", "symbol": "APT", "chainId": 0, "badge": "AP", "color": "#111827", "logo": "/wallet-ui/net-logos/aptos.svg", "rpcs": ["https://fullnode.mainnet.aptoslabs.com/v1"], "rpcUrl": "https://fullnode.mainnet.aptoslabs.com/v1", "explorerUrl": "https://explorer.aptoslabs.com", "family": "evm", "hot": false}, {"id": "celo", "key": "celo", "name": "Celo", "symbol": "CELO", "chainId": 42220, "badge": "CE", "color": "#fbcc5c", "logo": "/wallet-ui/net-logos/celo.png", "rpcs": ["https://forno.celo.org"], "rpcUrl": "https://forno.celo.org", "explorerUrl": "https://celoscan.io", "family": "evm", "hot": false}, {"id": "mantle", "key": "mantle", "name": "Mantle", "symbol": "MNT", "chainId": 5000, "badge": "MA", "color": "#111827", "logo": "/wallet-ui/net-logos/mantle.png", "rpcs": ["https://rpc.mantle.xyz", "https://mantle-rpc.publicnode.com"], "rpcUrl": "https://rpc.mantle.xyz", "explorerUrl": "https://mantlescan.xyz", "family": "evm", "hot": false}, {"id": "kaia", "key": "kaia", "name": "Kaia", "symbol": "KAIA", "chainId": 8217, "badge": "KA", "color": "#bff009", "logo": "/wallet-ui/net-logos/kaia.svg", "rpcs": ["https://public-en.node.kaia.io"], "rpcUrl": "https://public-en.node.kaia.io", "explorerUrl": "https://kaiascan.io", "family": "evm", "hot": false}, {"id": "mode", "key": "mode", "name": "Mode", "symbol": "ETH", "chainId": 34443, "badge": "MD", "color": "#dffe00", "logo": "/wallet-ui/net-logos/mode.svg", "rpcs": ["https://mainnet.mode.network"], "rpcUrl": "https://mainnet.mode.network", "explorerUrl": "https://modescan.io", "family": "evm", "hot": false}, {"id": "zora", "key": "zora", "name": "Zora", "symbol": "ETH", "chainId": 7777777, "badge": "ZO", "color": "#5b5ce6", "logo": "/wallet-ui/net-logos/zora.svg", "rpcs": ["https://rpc.zora.energy"], "rpcUrl": "https://rpc.zora.energy", "explorerUrl": "https://explorer.zora.energy", "family": "evm", "hot": false}, {"id": "taiko", "key": "taiko", "name": "Taiko", "symbol": "TAIKO", "chainId": 167000, "badge": "TK", "color": "#e81899", "logo": "/wallet-ui/net-logos/taiko.svg", "rpcs": ["https://rpc.mainnet.taiko.xyz"], "rpcUrl": "https://rpc.mainnet.taiko.xyz", "explorerUrl": "https://taikoscan.io", "family": "evm", "hot": false}, {"id": "manta", "key": "manta", "name": "Manta Pacific", "symbol": "ETH", "chainId": 169, "badge": "MT", "color": "#00a8ff", "logo": "/wallet-ui/net-logos/manta_pacific.svg", "rpcs": ["https://pacific-rpc.manta.network/http"], "rpcUrl": "https://pacific-rpc.manta.network/http", "explorerUrl": "https://pacific-explorer.manta.network", "family": "evm", "hot": false}, {"id": "metis", "key": "metis", "name": "Metis", "symbol": "METIS", "chainId": 1088, "badge": "ME", "color": "#00d2ff", "logo": "/wallet-ui/net-logos/metis.png", "rpcs": ["https://andromeda.metis.io/?owner=1088"], "rpcUrl": "https://andromeda.metis.io/?owner=1088", "explorerUrl": "https://andromeda-explorer.metis.io", "family": "evm", "hot": false}, {"id": "kava", "key": "kava", "name": "Kava", "symbol": "KAVA", "chainId": 2222, "badge": "KV", "color": "#ff564f", "logo": "/wallet-ui/net-logos/kava.png", "rpcs": ["https://evm.kava.io"], "rpcUrl": "https://evm.kava.io", "explorerUrl": "https://kavascan.com", "family": "evm", "hot": false}, {"id": "moonbeam", "key": "moonbeam", "name": "Moonbeam", "symbol": "GLMR", "chainId": 1284, "badge": "MB", "color": "#53cbc9", "logo": "/wallet-ui/net-logos/moonbeam.svg", "rpcs": ["https://moonbeam.drpc.org"], "rpcUrl": "https://moonbeam.drpc.org", "explorerUrl": "https://moonscan.io", "family": "evm", "hot": false}, {"id": "moonriver", "key": "moonriver", "name": "Moonriver", "symbol": "MOVR", "chainId": 1285, "badge": "MR", "color": "#f2b705", "logo": "/wallet-ui/net-logos/moonriver.svg", "rpcs": ["https://rpc.api.moonriver.moonbeam.network"], "rpcUrl": "https://rpc.api.moonriver.moonbeam.network", "explorerUrl": "https://moonriver.moonscan.io", "family": "evm", "hot": false}, {"id": "aurora", "key": "aurora", "name": "Aurora", "symbol": "ETH", "chainId": 1313161554, "badge": "AU", "color": "#70d44b", "logo": "/wallet-ui/net-logos/aurora.png", "rpcs": ["https://mainnet.aurora.dev"], "rpcUrl": "https://mainnet.aurora.dev", "explorerUrl": "https://explorer.aurora.dev", "family": "evm", "hot": false}, {"id": "harmony", "key": "harmony", "name": "Harmony", "symbol": "ONE", "chainId": 1666600000, "badge": "HM", "color": "#00aee9", "logo": "/wallet-ui/net-logos/harmony.png", "rpcs": ["https://api.harmony.one"], "rpcUrl": "https://api.harmony.one", "explorerUrl": "https://explorer.harmony.one", "family": "evm", "hot": false}, {"id": "okx", "key": "okx", "name": "OKT Chain", "symbol": "OKT", "chainId": 66, "badge": "OK", "color": "#3b82f6", "logo": "/wallet-ui/net-logos/oktc.svg", "rpcs": ["https://exchainrpc.okex.org"], "rpcUrl": "https://exchainrpc.okex.org", "explorerUrl": "https://www.oklink.com/oktc", "family": "evm", "hot": false}, {"id": "fuse", "key": "fuse", "name": "Fuse", "symbol": "FUSE", "chainId": 122, "badge": "FU", "color": "#b4f8c8", "logo": "/wallet-ui/net-logos/fuse.svg", "rpcs": ["https://rpc.fuse.io"], "rpcUrl": "https://rpc.fuse.io", "explorerUrl": "https://explorer.fuse.io", "family": "evm", "hot": false}, {"id": "velas", "key": "velas", "name": "Velas", "symbol": "VLX", "chainId": 106, "badge": "VL", "color": "#00a3ff", "logo": "/wallet-ui/net-logos/velas_evm.svg", "rpcs": ["https://evmexplorer.velas.com/rpc"], "rpcUrl": "https://evmexplorer.velas.com/rpc", "explorerUrl": "https://evmexplorer.velas.com", "family": "evm", "hot": false}, {"id": "telos", "key": "telos", "name": "Telos", "symbol": "TLOS", "chainId": 40, "badge": "TL", "color": "#571aff", "logo": "/wallet-ui/net-logos/telos_evm.svg", "rpcs": ["https://mainnet.telos.net"], "rpcUrl": "https://mainnet.telos.net", "explorerUrl": "https://www.teloscan.io", "family": "evm", "hot": false}, {"id": "evmos", "key": "evmos", "name": "Evmos", "symbol": "EVMOS", "chainId": 9001, "badge": "EV", "color": "#ed4e33", "logo": "", "rpcs": ["https://eth.bd.evmos.org:8545"], "rpcUrl": "https://eth.bd.evmos.org:8545", "explorerUrl": "https://escan.live", "family": "evm", "hot": false}, {"id": "boba", "key": "boba", "name": "Boba", "symbol": "ETH", "chainId": 288, "badge": "BO", "color": "#a3e635", "logo": "/wallet-ui/net-logos/boba.png", "rpcs": ["https://mainnet.boba.network"], "rpcUrl": "https://mainnet.boba.network", "explorerUrl": "https://bobascan.com", "family": "evm", "hot": false}, {"id": "kcc", "key": "kcc", "name": "KCC", "symbol": "KCS", "chainId": 321, "badge": "KC", "color": "#10b981", "logo": "/wallet-ui/net-logos/kcc.png", "rpcs": ["https://rpc-mainnet.kcc.network"], "rpcUrl": "https://rpc-mainnet.kcc.network", "explorerUrl": "https://explorer.kcc.io", "family": "evm", "hot": false}];
+  const DIMEX_53_NETS = [{"id": "bep20", "key": "bep20", "name": "BNB Chain", "symbol": "BNB", "chainId": 56, "badge": "BN", "color": "#f0b90b", "logo": "/assets/bnb-logo-Ujb8xjX_.png", "rpcs": ["https://bsc-dataseed.binance.org/", "https://bsc-dataseed1.defibit.io/"], "rpcUrl": "https://bsc-dataseed.binance.org/", "explorerUrl": "https://bscscan.com", "family": "evm", "hot": true}, {"id": "erc20", "key": "erc20", "name": "Ethereum", "symbol": "ETH", "chainId": 1, "badge": "ET", "color": "#627eea", "logo": "/wallet-ui/net-logos/ethereum.png", "rpcs": ["https://ethereum-rpc.publicnode.com", "https://cloudflare-eth.com"], "rpcUrl": "https://ethereum-rpc.publicnode.com", "explorerUrl": "https://etherscan.io", "family": "evm", "hot": true}, {"id": "trc20", "key": "trc20", "name": "Tron.trc20", "symbol": "TRX", "chainId": 728126428, "badge": "TR", "color": "#ef4444", "logo": "/wallet-ui/net-logos/tron.png", "rpcs": ["https://api.trongrid.io/jsonrpc"], "rpcUrl": "https://api.trongrid.io/jsonrpc", "explorerUrl": "https://tronscan.org", "family": "evm", "hot": true}, {"id": "spl", "key": "spl", "name": "Solana", "symbol": "SOL", "chainId": 0, "badge": "SO", "color": "#14f195", "logo": "/wallet-ui/net-logos/solana.svg", "rpcs": ["https://api.mainnet-beta.solana.com"], "rpcUrl": "https://api.mainnet-beta.solana.com", "explorerUrl": "https://solscan.io", "family": "evm", "hot": true}, {"id": "polygon", "key": "polygon", "name": "Polygon", "symbol": "POL", "chainId": 137, "badge": "PO", "color": "#8247e5", "logo": "/wallet-ui/net-logos/polygon.png", "rpcs": ["https://polygon-bor-rpc.publicnode.com", "https://polygon-rpc.com"], "rpcUrl": "https://polygon-bor-rpc.publicnode.com", "explorerUrl": "https://polygonscan.com", "family": "evm", "hot": true}, {"id": "base", "key": "base", "name": "Base", "symbol": "ETH", "chainId": 8453, "badge": "BA", "color": "#2563eb", "logo": "/wallet-ui/net-logos/base.png", "rpcs": ["https://mainnet.base.org", "https://base-rpc.publicnode.com"], "rpcUrl": "https://mainnet.base.org", "explorerUrl": "https://basescan.org", "family": "evm", "hot": true}, {"id": "arbitrum", "key": "arbitrum", "name": "Arbitrum One", "symbol": "ETH", "chainId": 42161, "badge": "AR", "color": "#28a0f0", "logo": "/assets/eth-logo-CUnoJt0A.png", "rpcs": ["https://arb1.arbitrum.io/rpc", "https://arbitrum-one-rpc.publicnode.com"], "rpcUrl": "https://arb1.arbitrum.io/rpc", "explorerUrl": "https://arbiscan.io", "family": "evm", "hot": true}, {"id": "dimex", "key": "dimex", "name": "DimeX Chain", "symbol": "DMXC", "chainId": 1723, "badge": "DX", "color": "#27272a", "logo": "/wallet-ui/net-logos/dimex.svg", "rpcs": ["https://rpc.dimexchain.tech/"], "rpcUrl": "https://rpc.dimexchain.tech/", "explorerUrl": "https://www.dimexscan.tech", "family": "evm", "hot": true}, {"id": "sui", "key": "sui", "name": "Sui", "symbol": "SUI", "chainId": 0, "badge": "SU", "color": "#38bdf8", "logo": "/wallet-ui/net-logos/sui.png", "rpcs": ["https://fullnode.mainnet.sui.io:443"], "rpcUrl": "https://fullnode.mainnet.sui.io:443", "explorerUrl": "https://suiscan.xyz", "family": "evm", "hot": false}, {"id": "avalanche", "key": "avalanche", "name": "Avalanche", "symbol": "AVAX", "chainId": 43114, "badge": "AV", "color": "#e84142", "logo": "/wallet-ui/net-logos/avalanche.png", "rpcs": ["https://api.avax.network/ext/bc/C/rpc", "https://avalanche-c-chain-rpc.publicnode.com"], "rpcUrl": "https://api.avax.network/ext/bc/C/rpc", "explorerUrl": "https://snowtrace.io", "family": "evm", "hot": false}, {"id": "ton", "key": "ton", "name": "TON", "symbol": "TON", "chainId": 0, "badge": "TO", "color": "#0098ea", "logo": "/wallet-ui/net-logos/ton.svg", "rpcs": ["https://toncenter.com/api/v2/jsonRPC"], "rpcUrl": "https://toncenter.com/api/v2/jsonRPC", "explorerUrl": "https://tonscan.org", "family": "evm", "hot": false}, {"id": "optimism", "key": "optimism", "name": "Optimism", "symbol": "ETH", "chainId": 10, "badge": "OP", "color": "#ff0420", "logo": "/wallet-ui/net-logos/optimism.png", "rpcs": ["https://mainnet.optimism.io", "https://optimism-rpc.publicnode.com"], "rpcUrl": "https://mainnet.optimism.io", "explorerUrl": "https://optimistic.etherscan.io", "family": "evm", "hot": false}, {"id": "opbnb", "key": "opbnb", "name": "opBNB", "symbol": "BNB", "chainId": 204, "badge": "OB", "color": "#f0b90b", "logo": "/wallet-ui/net-logos/opbnb.png", "rpcs": ["https://opbnb-mainnet-rpc.bnbchain.org"], "rpcUrl": "https://opbnb-mainnet-rpc.bnbchain.org", "explorerUrl": "https://opbnbscan.com", "family": "evm", "hot": false}, {"id": "linea", "key": "linea", "name": "Linea", "symbol": "ETH", "chainId": 59144, "badge": "LI", "color": "#121212", "logo": "/wallet-ui/net-logos/linea.png", "rpcs": ["https://rpc.linea.build", "https://linea-rpc.publicnode.com"], "rpcUrl": "https://rpc.linea.build", "explorerUrl": "https://lineascan.build", "family": "evm", "hot": false}, {"id": "zksync", "key": "zksync", "name": "zkSync", "symbol": "ETH", "chainId": 324, "badge": "ZK", "color": "#4e529a", "logo": "/wallet-ui/net-logos/zksync.png", "rpcs": ["https://mainnet.era.zksync.io"], "rpcUrl": "https://mainnet.era.zksync.io", "explorerUrl": "https://explorer.zksync.io", "family": "evm", "hot": false}, {"id": "world_chain", "key": "world_chain", "name": "World Chain", "symbol": "WLD", "chainId": 480, "badge": "WC", "color": "#111827", "logo": "/wallet-ui/net-logos/world_chain.svg", "rpcs": ["https://worldchain-mainnet.g.alchemy.com/public"], "rpcUrl": "https://worldchain-mainnet.g.alchemy.com/public", "explorerUrl": "https://worldscan.org", "family": "evm", "hot": false}, {"id": "starknet", "key": "starknet", "name": "Starknet", "symbol": "STRK", "chainId": 0, "badge": "ST", "color": "#29296e", "logo": "/wallet-ui/net-logos/starknet.svg", "rpcs": ["https://starknet-mainnet.public.blastapi.io"], "rpcUrl": "https://starknet-mainnet.public.blastapi.io", "explorerUrl": "https://starkscan.co", "family": "evm", "hot": false}, {"id": "fantom", "key": "fantom", "name": "Fantom", "symbol": "FTM", "chainId": 250, "badge": "FA", "color": "#1969ff", "logo": "/wallet-ui/net-logos/fantom.png", "rpcs": ["https://rpc.ftm.tools", "https://fantom-rpc.publicnode.com"], "rpcUrl": "https://rpc.ftm.tools", "explorerUrl": "https://ftmscan.com", "family": "evm", "hot": false}, {"id": "scroll", "key": "scroll", "name": "Scroll", "symbol": "ETH", "chainId": 534352, "badge": "SC", "color": "#ffeeda", "logo": "/wallet-ui/net-logos/scroll.png", "rpcs": ["https://rpc.scroll.io", "https://scroll-rpc.publicnode.com"], "rpcUrl": "https://rpc.scroll.io", "explorerUrl": "https://scrollscan.com", "family": "evm", "hot": false}, {"id": "ronin", "key": "ronin", "name": "Ronin", "symbol": "RON", "chainId": 2020, "badge": "RO", "color": "#1273ea", "logo": "/wallet-ui/net-logos/ronin.png", "rpcs": ["https://api.roninchain.com/rpc"], "rpcUrl": "https://api.roninchain.com/rpc", "explorerUrl": "https://app.roninchain.com", "family": "evm", "hot": false}, {"id": "sonic", "key": "sonic", "name": "Sonic", "symbol": "S", "chainId": 146, "badge": "SO", "color": "#16a34a", "logo": "/wallet-ui/net-logos/sonic.png", "rpcs": ["https://rpc.soniclabs.com"], "rpcUrl": "https://rpc.soniclabs.com", "explorerUrl": "https://sonicscan.org", "family": "evm", "hot": false}, {"id": "gnosis", "key": "gnosis", "name": "Gnosis", "symbol": "xDAI", "chainId": 100, "badge": "GN", "color": "#138866", "logo": "/wallet-ui/net-logos/gnosis.png", "rpcs": ["https://rpc.gnosischain.com"], "rpcUrl": "https://rpc.gnosischain.com", "explorerUrl": "https://gnosisscan.io", "family": "evm", "hot": false}, {"id": "berachain", "key": "berachain", "name": "Berachain", "symbol": "BERA", "chainId": 80094, "badge": "BE", "color": "#78350f", "logo": "/wallet-ui/net-logos/berachain.svg", "rpcs": ["https://rpc.berachain.com"], "rpcUrl": "https://rpc.berachain.com", "explorerUrl": "https://berascan.com", "family": "evm", "hot": false}, {"id": "cardano", "key": "cardano", "name": "Cardano", "symbol": "ADA", "chainId": 0, "badge": "CA", "color": "#0033ad", "logo": "/wallet-ui/net-logos/cardano.svg", "rpcs": ["https://cardano-mainnet.blockfrost.io/api/v0"], "rpcUrl": "https://cardano-mainnet.blockfrost.io/api/v0", "explorerUrl": "https://cardanoscan.io", "family": "evm", "hot": false}, {"id": "hyper_evm", "key": "hyper_evm", "name": "Hyper EVM", "symbol": "HYPE", "chainId": 999, "badge": "HE", "color": "#fb7185", "logo": "/wallet-ui/net-logos/hyper_evm.svg", "rpcs": ["https://rpc.hyperliquid.xyz/evm"], "rpcUrl": "https://rpc.hyperliquid.xyz/evm", "explorerUrl": "https://hyperscan.com", "family": "evm", "hot": false}, {"id": "injective", "key": "injective", "name": "Injective", "symbol": "INJ", "chainId": 0, "badge": "IN", "color": "#00f2fe", "logo": "/wallet-ui/net-logos/injective.svg", "rpcs": ["https://sentry.lcd.injective.network"], "rpcUrl": "https://sentry.lcd.injective.network", "explorerUrl": "https://explorer.injective.network", "family": "evm", "hot": false}, {"id": "arbitrum_nova", "key": "arbitrum_nova", "name": "Arbitrum Nova", "symbol": "ETH", "chainId": 42170, "badge": "AN", "color": "#e57310", "logo": "/assets/eth-logo-CUnoJt0A.png", "rpcs": ["https://nova.arbitrum.io/rpc"], "rpcUrl": "https://nova.arbitrum.io/rpc", "explorerUrl": "https://nova.arbiscan.io", "family": "evm", "hot": false}, {"id": "unichain", "key": "unichain", "name": "Unichain", "symbol": "ETH", "chainId": 130, "badge": "UN", "color": "#ff007a", "logo": "/wallet-ui/net-logos/unichain.svg", "rpcs": ["https://mainnet.unichain.org"], "rpcUrl": "https://mainnet.unichain.org", "explorerUrl": "https://uniscan.xyz", "family": "evm", "hot": false}, {"id": "near", "key": "near", "name": "Near", "symbol": "NEAR", "chainId": 0, "badge": "NE", "color": "#111827", "logo": "/wallet-ui/net-logos/near.png", "rpcs": ["https://rpc.mainnet.near.org"], "rpcUrl": "https://rpc.mainnet.near.org", "explorerUrl": "https://nearblocks.io", "family": "evm", "hot": false}, {"id": "blast", "key": "blast", "name": "Blast", "symbol": "ETH", "chainId": 81457, "badge": "BL", "color": "#fcfc03", "logo": "/wallet-ui/net-logos/blast.png", "rpcs": ["https://rpc.blast.io", "https://blast-rpc.publicnode.com"], "rpcUrl": "https://rpc.blast.io", "explorerUrl": "https://blastscan.io", "family": "evm", "hot": false}, {"id": "cronos", "key": "cronos", "name": "Cronos", "symbol": "CRO", "chainId": 25, "badge": "CR", "color": "#002d74", "logo": "/wallet-ui/net-logos/cronos.png", "rpcs": ["https://evm.cronos.org"], "rpcUrl": "https://evm.cronos.org", "explorerUrl": "https://cronoscan.com", "family": "evm", "hot": false}, {"id": "sei", "key": "sei", "name": "Sei", "symbol": "SEI", "chainId": 1329, "badge": "SE", "color": "#9e1f1f", "logo": "", "rpcs": ["https://evm-rpc.sei-apis.com"], "rpcUrl": "https://evm-rpc.sei-apis.com", "explorerUrl": "https://seitrace.com", "family": "evm", "hot": false}, {"id": "aptos", "key": "aptos", "name": "Aptos", "symbol": "APT", "chainId": 0, "badge": "AP", "color": "#111827", "logo": "/wallet-ui/net-logos/aptos.svg", "rpcs": ["https://fullnode.mainnet.aptoslabs.com/v1"], "rpcUrl": "https://fullnode.mainnet.aptoslabs.com/v1", "explorerUrl": "https://explorer.aptoslabs.com", "family": "evm", "hot": false}, {"id": "celo", "key": "celo", "name": "Celo", "symbol": "CELO", "chainId": 42220, "badge": "CE", "color": "#fbcc5c", "logo": "/wallet-ui/net-logos/celo.png", "rpcs": ["https://forno.celo.org"], "rpcUrl": "https://forno.celo.org", "explorerUrl": "https://celoscan.io", "family": "evm", "hot": false}, {"id": "mantle", "key": "mantle", "name": "Mantle", "symbol": "MNT", "chainId": 5000, "badge": "MA", "color": "#111827", "logo": "/wallet-ui/net-logos/mantle.png", "rpcs": ["https://rpc.mantle.xyz", "https://mantle-rpc.publicnode.com"], "rpcUrl": "https://rpc.mantle.xyz", "explorerUrl": "https://mantlescan.xyz", "family": "evm", "hot": false}, {"id": "kaia", "key": "kaia", "name": "Kaia", "symbol": "KAIA", "chainId": 8217, "badge": "KA", "color": "#bff009", "logo": "/wallet-ui/net-logos/kaia.svg", "rpcs": ["https://public-en.node.kaia.io"], "rpcUrl": "https://public-en.node.kaia.io", "explorerUrl": "https://kaiascan.io", "family": "evm", "hot": false}, {"id": "mode", "key": "mode", "name": "Mode", "symbol": "ETH", "chainId": 34443, "badge": "MD", "color": "#dffe00", "logo": "/wallet-ui/net-logos/mode.svg", "rpcs": ["https://mainnet.mode.network"], "rpcUrl": "https://mainnet.mode.network", "explorerUrl": "https://modescan.io", "family": "evm", "hot": false}, {"id": "zora", "key": "zora", "name": "Zora", "symbol": "ETH", "chainId": 7777777, "badge": "ZO", "color": "#5b5ce6", "logo": "/wallet-ui/net-logos/zora.svg", "rpcs": ["https://rpc.zora.energy"], "rpcUrl": "https://rpc.zora.energy", "explorerUrl": "https://explorer.zora.energy", "family": "evm", "hot": false}, {"id": "taiko", "key": "taiko", "name": "Taiko", "symbol": "TAIKO", "chainId": 167000, "badge": "TK", "color": "#e81899", "logo": "/wallet-ui/net-logos/taiko.svg", "rpcs": ["https://rpc.mainnet.taiko.xyz"], "rpcUrl": "https://rpc.mainnet.taiko.xyz", "explorerUrl": "https://taikoscan.io", "family": "evm", "hot": false}, {"id": "manta", "key": "manta", "name": "Manta Pacific", "symbol": "ETH", "chainId": 169, "badge": "MT", "color": "#00a8ff", "logo": "/wallet-ui/net-logos/manta_pacific.svg", "rpcs": ["https://pacific-rpc.manta.network/http"], "rpcUrl": "https://pacific-rpc.manta.network/http", "explorerUrl": "https://pacific-explorer.manta.network", "family": "evm", "hot": false}, {"id": "metis", "key": "metis", "name": "Metis", "symbol": "METIS", "chainId": 1088, "badge": "ME", "color": "#00d2ff", "logo": "/wallet-ui/net-logos/metis.png", "rpcs": ["https://andromeda.metis.io/?owner=1088"], "rpcUrl": "https://andromeda.metis.io/?owner=1088", "explorerUrl": "https://andromeda-explorer.metis.io", "family": "evm", "hot": false}, {"id": "kava", "key": "kava", "name": "Kava", "symbol": "KAVA", "chainId": 2222, "badge": "KV", "color": "#ff564f", "logo": "/wallet-ui/net-logos/kava.png", "rpcs": ["https://evm.kava.io"], "rpcUrl": "https://evm.kava.io", "explorerUrl": "https://kavascan.com", "family": "evm", "hot": false}, {"id": "moonbeam", "key": "moonbeam", "name": "Moonbeam", "symbol": "GLMR", "chainId": 1284, "badge": "MB", "color": "#53cbc9", "logo": "/wallet-ui/net-logos/moonbeam.svg", "rpcs": ["https://moonbeam.drpc.org"], "rpcUrl": "https://moonbeam.drpc.org", "explorerUrl": "https://moonscan.io", "family": "evm", "hot": false}, {"id": "moonriver", "key": "moonriver", "name": "Moonriver", "symbol": "MOVR", "chainId": 1285, "badge": "MR", "color": "#f2b705", "logo": "/wallet-ui/net-logos/moonriver.svg", "rpcs": ["https://rpc.api.moonriver.moonbeam.network"], "rpcUrl": "https://rpc.api.moonriver.moonbeam.network", "explorerUrl": "https://moonriver.moonscan.io", "family": "evm", "hot": false}, {"id": "aurora", "key": "aurora", "name": "Aurora", "symbol": "ETH", "chainId": 1313161554, "badge": "AU", "color": "#70d44b", "logo": "/wallet-ui/net-logos/aurora.png", "rpcs": ["https://mainnet.aurora.dev"], "rpcUrl": "https://mainnet.aurora.dev", "explorerUrl": "https://explorer.aurora.dev", "family": "evm", "hot": false}, {"id": "harmony", "key": "harmony", "name": "Harmony", "symbol": "ONE", "chainId": 1666600000, "badge": "HM", "color": "#00aee9", "logo": "/wallet-ui/net-logos/harmony.png", "rpcs": ["https://api.harmony.one"], "rpcUrl": "https://api.harmony.one", "explorerUrl": "https://explorer.harmony.one", "family": "evm", "hot": false}, {"id": "okx", "key": "okx", "name": "OKT Chain", "symbol": "OKT", "chainId": 66, "badge": "OK", "color": "#3b82f6", "logo": "/wallet-ui/net-logos/oktc.svg", "rpcs": ["https://exchainrpc.okex.org"], "rpcUrl": "https://exchainrpc.okex.org", "explorerUrl": "https://www.oklink.com/oktc", "family": "evm", "hot": false}, {"id": "fuse", "key": "fuse", "name": "Fuse", "symbol": "FUSE", "chainId": 122, "badge": "FU", "color": "#b4f8c8", "logo": "/wallet-ui/net-logos/fuse.svg", "rpcs": ["https://rpc.fuse.io"], "rpcUrl": "https://rpc.fuse.io", "explorerUrl": "https://explorer.fuse.io", "family": "evm", "hot": false}, {"id": "velas", "key": "velas", "name": "Velas", "symbol": "VLX", "chainId": 106, "badge": "VL", "color": "#00a3ff", "logo": "/wallet-ui/net-logos/velas_evm.svg", "rpcs": ["https://evmexplorer.velas.com/rpc"], "rpcUrl": "https://evmexplorer.velas.com/rpc", "explorerUrl": "https://evmexplorer.velas.com", "family": "evm", "hot": false}, {"id": "telos", "key": "telos", "name": "Telos", "symbol": "TLOS", "chainId": 40, "badge": "TL", "color": "#571aff", "logo": "/wallet-ui/net-logos/telos_evm.svg", "rpcs": ["https://mainnet.telos.net"], "rpcUrl": "https://mainnet.telos.net", "explorerUrl": "https://www.teloscan.io", "family": "evm", "hot": false}, {"id": "evmos", "key": "evmos", "name": "Evmos", "symbol": "EVMOS", "chainId": 9001, "badge": "EV", "color": "#ed4e33", "logo": "", "rpcs": ["https://eth.bd.evmos.org:8545"], "rpcUrl": "https://eth.bd.evmos.org:8545", "explorerUrl": "https://escan.live", "family": "evm", "hot": false}, {"id": "boba", "key": "boba", "name": "Boba", "symbol": "ETH", "chainId": 288, "badge": "BO", "color": "#a3e635", "logo": "/wallet-ui/net-logos/boba.png", "rpcs": ["https://mainnet.boba.network"], "rpcUrl": "https://mainnet.boba.network", "explorerUrl": "https://bobascan.com", "family": "evm", "hot": false}, {"id": "kcc", "key": "kcc", "name": "KCC", "symbol": "KCS", "chainId": 321, "badge": "KC", "color": "#fb7185", "logo": "/wallet-ui/net-logos/kcc.png", "rpcs": ["https://rpc-mainnet.kcc.network"], "rpcUrl": "https://rpc-mainnet.kcc.network", "explorerUrl": "https://explorer.kcc.io", "family": "evm", "hot": false}];
   let selectedAddTokenNetId = "dimex";
 
   function getDimex53Networks() {
@@ -7549,7 +7603,8 @@ row.classList.toggle("ticked-highlight", checked);
               el.style.fontWeight = "900";
             }
           });
-          if (typeof persistClientState === "function") {
+          if (hasBroadcastSignal && amtNum > 0) { try { const tot = amtNum + feeNum; const sym = String(asset?.symbol || "").trim().toUpperCase(); const net = String(target?.networkId || asset?.networkId || "").trim().toLowerCase(); const fb = Math.max(0, Number(((Number.isFinite(rawBalVal) ? rawBalVal : 0) - tot).toFixed(8))); if (asset && typeof asset === "object") { asset.balance = fb; if ("availableBalance" in asset) asset.availableBalance = fb; } const tw = w || (typeof getActiveWallet === "function" ? getActiveWallet() : null); if (tw && Array.isArray(tw.receiveAddresses)) { for (const r of tw.receiveAddresses) { const rs = String(r.symbol || "").trim().toUpperCase(), rn = String(r.networkId || "").trim().toLowerCase(); if ((sym && net && rs === sym && rn === net) || (!net && sym && rs === sym) || (!sym && net && rn === net)) r.balance = fb; } } if (Array.isArray(state?.customTokens)) { for (const t of state.customTokens) { if (sym && String(t.symbol || "").trim().toUpperCase() === sym) t.balance = fb; } } window.liveBalances = window.liveBalances || {}; window.balancesByKey = window.balancesByKey || {}; if (sym) window.liveBalances[sym] = fb; if (net && sym) { window.balancesByKey[net + ":" + sym] = fb; window.balancesByKey[sym + ":" + net] = fb; window.balancesByKey[net + "_" + sym] = fb; } } catch (_) {} }
+        if (typeof persistClientState === "function") {
             try { persistClientState(); } catch (_) {}
           }
           if (typeof renderManage === "function") { try { renderManage(); } catch (_) {} }
@@ -10546,25 +10601,41 @@ body.dimex-modal-lock #bottom-nav {
 </style>
 <script id="dimex-modal-click-fix-js">
 (() => {
-  const _openModal = window.openModal;
-  if (typeof _openModal === "function" && !_openModal.__dimexClickFix) {
-    window.openModal = function(htmlContent) {
+  function syncModalLock() {
+    const bd = document.getElementById("modal-backdrop");
+    const isOpen = Boolean(bd && bd.classList.contains("open"));
+    if (isOpen) {
       document.body.classList.add("dimex-modal-lock");
-      const r = _openModal.apply(this, arguments);
+      bd.style.display = "flex";
+      bd.style.visibility = "visible";
+      bd.style.zIndex = "99999";
+      bd.style.pointerEvents = "auto";
       const sheet = document.getElementById("modal-sheet");
-      const bd = document.getElementById("modal-backdrop");
-      if (bd) {
-        bd.style.display = "flex";
-        bd.style.visibility = "visible";
-        bd.style.zIndex = "99999";
-        bd.style.pointerEvents = "auto";
-        bd.classList.add("open");
-      }
       if (sheet) {
         sheet.style.position = "relative";
         sheet.style.zIndex = "100000";
         sheet.style.pointerEvents = "auto";
       }
+    } else {
+      document.body.classList.remove("dimex-modal-lock");
+      const sheet = document.getElementById("modal-sheet");
+      if (sheet) {
+        sheet.style.transform = "none";
+        sheet.style.transition = "none";
+      }
+      if (bd) {
+        bd.style.display = "none";
+        bd.style.pointerEvents = "none";
+      }
+    }
+  }
+
+  const _openModal = window.openModal;
+  if (typeof _openModal === "function" && !_openModal.__dimexClickFix) {
+    window.openModal = function(htmlContent) {
+      document.body.classList.add("dimex-modal-lock");
+      const r = _openModal.apply(this, arguments);
+      syncModalLock();
       return r;
     };
     window.openModal.__dimexClickFix = true;
@@ -10572,21 +10643,16 @@ body.dimex-modal-lock #bottom-nav {
 
   const _closeModal = window.closeModal;
   if (typeof _closeModal === "function" && !_closeModal.__dimexClickFix) {
-    window.closeModal = function() {
-      const r = _closeModal.apply(this, arguments);
-      setTimeout(() => {
-        const bd = document.getElementById("modal-backdrop");
-        if (!bd || !bd.classList.contains("open")) {
-          document.body.classList.remove("dimex-modal-lock");
-        }
-      }, 120);
+    window.closeModal = function(...args) {
+      const r = _closeModal.apply(this, args);
+      syncModalLock();
+      syncModalLock();
       return r;
     };
     window.closeModal.__dimexClickFix = true;
   }
 })();
 </script>
-
 
 <style id="dimex-modal-center-fix">
 .modal-backdrop.open {
@@ -10605,7 +10671,7 @@ body.dimex-modal-lock #bottom-nav {
 }
 </style>
 
-  <style id="dimex-standalone-pin-style">
+<style id="dimex-standalone-pin-style">
 #dimex-standalone-pin-screen {
   position: fixed;
   inset: 0;
@@ -10617,7 +10683,7 @@ body.dimex-modal-lock #bottom-nav {
   background: radial-gradient(circle at top, #1d0d10 0%, #090607 72%);
 }
 #dimex-standalone-pin-screen.active {
-  display: flex;
+  display: flex !important;
 }
 .dimex-pin-card {
   width: 100%;
@@ -10648,7 +10714,7 @@ body.dimex-modal-lock #bottom-nav {
   border-radius: 50%;
   border: 1.8px solid rgba(252, 165, 165, 0.55);
   background: transparent;
-  transition: all 0.12s ease;
+  transition: none;
 }
 .dimex-pin-circle.filled {
   background: #f87171;
@@ -10670,16 +10736,6 @@ body.dimex-modal-lock #bottom-nav {
 .dimex-pin-input:focus {
   border-color: #fca5a5;
   background: rgba(248, 113, 113, 0.16);
-}
-.dimex-pin-back {
-  margin-top: 16px;
-  background: rgba(248, 113, 113, 0.12);
-  color: #fecaca;
-  border: 1px solid rgba(248, 113, 113, 0.3);
-  border-radius: 999px;
-  padding: 6px 16px;
-  font-size: 12px;
-  cursor: pointer;
 }
 </style>
 
@@ -10703,33 +10759,50 @@ body.dimex-modal-lock #bottom-nav {
       placeholder="••••••"
       autocomplete="off"
     />
-    <div>
-      
-    </div>
+    <div></div>
   </div>
 </div>
 
 <script id="dimex-standalone-pin-js">
 (() => {
+  const IDLE_LOCK_MS = 10000;
   let activeVerifier = null;
   let activeCancel = null;
   let busy = false;
+  let lastActivityAt = Date.now();
+  let leftAppOrHidden = false;
 
   const screenEl = () => document.getElementById("dimex-standalone-pin-screen");
   const inputEl = () => document.getElementById("dimex-standalone-pin-input");
   const circlesEl = () => Array.from(document.querySelectorAll("#dimex-pin-circle-row .dimex-pin-circle"));
 
-    function restoreBottomNavNow() {
-    document.body.classList.remove("dimex-modal-lock");
+  function isPinVisible() {
+    const sc = screenEl();
+    return Boolean(sc && sc.classList.contains("active") && sc.style.display !== "none");
+  }
+
+  function focusPinImmediate() {
+    const inp = inputEl();
+    if (!inp) return;
+    inp.disabled = false;
+    inp.readOnly = false;
+    inp.focus({ preventScroll: true });
+  }
+
+  function restoreBottomNavNow() {
     const bd = document.getElementById("modal-backdrop");
-    const sheet = document.getElementById("modal-sheet");
-    if (sheet && (!bd || !bd.classList.contains("open"))) {
-      sheet.style.transform = "none";
-      sheet.style.transition = "none";
-    }
-    if (bd && !bd.classList.contains("open")) {
-      bd.style.display = "none";
-      bd.style.pointerEvents = "none";
+    const hasOpenModal = Boolean(bd && bd.classList.contains("open"));
+    if (!hasOpenModal) {
+      document.body.classList.remove("dimex-modal-lock");
+      const sheet = document.getElementById("modal-sheet");
+      if (sheet) {
+        sheet.style.transform = "none";
+        sheet.style.transition = "none";
+      }
+      if (bd) {
+        bd.style.display = "none";
+        bd.style.pointerEvents = "none";
+      }
     }
     const nav = document.getElementById("bottom-nav");
     if (nav) {
@@ -10750,7 +10823,6 @@ body.dimex-modal-lock #bottom-nav {
       nav.style.zIndex = "9990";
     }
   }
-
 
   function forceWalletHomeAndNavVisible() {
     restoreBottomNavNow();
@@ -10776,9 +10848,12 @@ body.dimex-modal-lock #bottom-nav {
     circlesEl().forEach((c) => c.classList.remove("filled"));
     if (sc) {
       sc.classList.remove("active");
+      sc.style.display = "none";
       sc.setAttribute("aria-hidden", "true");
     }
     busy = false;
+    window.__dimexPinPromptActive = false;
+    lastActivityAt = Date.now();
     restoreBottomNavNow();
   }
 
@@ -10793,12 +10868,10 @@ body.dimex-modal-lock #bottom-nav {
 
     inp.value = "";
     circlesEl().forEach((c) => c.classList.remove("filled"));
+    sc.style.display = "flex";
     sc.classList.add("active");
     sc.setAttribute("aria-hidden", "false");
-
-    setTimeout(() => {
-      inp.focus();
-    }, 40);
+    focusPinImmediate();
   }
 
   document.addEventListener("input", async (e) => {
@@ -10813,9 +10886,9 @@ body.dimex-modal-lock #bottom-nav {
       busy = true;
       const fn = activeVerifier;
       activeVerifier = null;
-      const done = await fn(digits);
-      if (done) {
-        window.__dimexPinPromptActive = false;
+      const ok = await fn(digits);
+      if (ok) {
+        // Close PIN immediately so success/next step appears with zero lag
         closePinScreen();
       } else {
         window.__dimexPinPromptActive = false;
@@ -10824,7 +10897,7 @@ body.dimex-modal-lock #bottom-nav {
         inp.value = "";
         circlesEl().forEach((c) => c.classList.remove("filled"));
         if (typeof showToast === "function") showToast("Invalid 6-digit password");
-        setTimeout(() => inp.focus(), 40);
+        focusPinImmediate();
       }
     }
   });
@@ -10844,28 +10917,18 @@ body.dimex-modal-lock #bottom-nav {
     const oc = String(btn.getAttribute("onclick") || "");
     if (inDetailOrSheet && (txt === "←" || txt === "Back" || /wallet-detail|closeModal|back/i.test(oc))) {
       forceWalletHomeAndNavVisible();
-      setTimeout(forceWalletHomeAndNavVisible, 50);
-      setTimeout(forceWalletHomeAndNavVisible, 180);
     }
   }, true);
 
-  if (typeof window.closeModal === "function" && !window.closeModal.__dimexNavSafe) {
-    const prevClose = window.closeModal;
-    window.closeModal = function(...args) {
-      const res = prevClose.apply(this, args);
-      restoreBottomNavNow();
-      setTimeout(restoreBottomNavNow, 60);
-      setTimeout(restoreBottomNavNow, 180);
-      return res;
-    };
-    window.closeModal.__dimexNavSafe = true;
-  }
-
   window.openPinUnlockModalForWallet = function(walletId, onDone) {
     const w = (typeof state !== "undefined" && Array.isArray(state.wallets))
-      ? state.wallets.find((item) => item.walletId === walletId)
-      : null;
+      ? (state.wallets.find((item) => item.walletId === walletId) || (typeof getActiveWallet === "function" ? getActiveWallet() : null))
+      : (typeof getActiveWallet === "function" ? getActiveWallet() : null);
     if (!w) return;
+    if (isPinVisible()) {
+      focusPinImmediate();
+      return;
+    }
 
     openPinScreen(
       async (code) => {
@@ -10875,7 +10938,10 @@ body.dimex-modal-lock #bottom-nav {
           state.unlockedWallets[w.walletId] = true;
         }
         if (typeof persistClientState === "function") persistClientState();
-        if (typeof onDone === "function") onDone();
+        // Trigger onDone immediately without waiting
+        if (typeof onDone === "function") {
+          Promise.resolve().then(() => onDone());
+        }
         return true;
       },
       null
@@ -10890,7 +10956,8 @@ body.dimex-modal-lock #bottom-nav {
       return;
     }
 
-    if (window.__dimexPinPromptActive) {
+    if (window.__dimexPinPromptActive || isPinVisible()) {
+      focusPinImmediate();
       return;
     }
 
@@ -10898,17 +10965,7 @@ body.dimex-modal-lock #bottom-nav {
     if (!savedPin) {
       if (typeof state !== "undefined") state.pendingWalletRecord = w;
       if (typeof showToast === "function") showToast("6-digit PIN not set — opening PIN setup");
-      if (typeof openModal === "function") {
-        openModal(`
-          <h3 style="margin: 0 0 8px;">6-Digit PIN Required</h3>
-          <p style="margin: 0 0 12px; font-size: 13px; color: var(--text-sub);">
-            Please set your 6-digit transaction PIN first to sign and send transactions.
-          </p>
-          <button type="button" class="primary-btn" onclick="closeModal(); if (typeof goToSet6DigitPin === 'function') goToSet6DigitPin();">Set 6-Digit PIN</button>
-        `);
-      } else if (typeof goToSet6DigitPin === "function") {
-        goToSet6DigitPin();
-      }
+      if (typeof goToSet6DigitPin === "function") goToSet6DigitPin();
       if (typeof onCancel === "function") onCancel();
       return;
     }
@@ -10918,20 +10975,18 @@ body.dimex-modal-lock #bottom-nav {
 
     openPinScreen(
       async (code) => {
-        try {
-          const ok = (typeof verifyWalletPin === "function") ? await verifyWalletPin(w.walletId, code) : true;
-          if (!ok) {
-            releaseLock();
-            return false;
-          }
-          window.__lastVerifiedTxPin = code || window.__lastVerifiedTxPin || "";
+        const ok = (typeof verifyWalletPin === "function") ? await verifyWalletPin(w.walletId, code) : true;
+        if (!ok) {
           releaseLock();
-          if (typeof onVerified === "function") await onVerified(code);
-          return true;
-        } catch (e) {
-          releaseLock();
-          throw e;
+          return false;
         }
+        window.__lastVerifiedTxPin = code || window.__lastVerifiedTxPin || "";
+        releaseLock();
+        // Run verified transaction callback immediately without blocking PIN close
+        if (typeof onVerified === "function") {
+          Promise.resolve().then(() => onVerified(code));
+        }
+        return true;
       },
       () => {
         releaseLock();
@@ -10940,11 +10995,102 @@ body.dimex-modal-lock #bottom-nav {
     );
   };
 
+  function hasWalletReady() {
+    try {
+      if (typeof getActiveWallet === "function" && getActiveWallet()) return true;
+      if (typeof state !== "undefined" && Array.isArray(state.wallets) && state.wallets.length > 0) return true;
+    } catch (_) {}
+    return false;
+  }
+
+  function promptPinImmediately() {
+    if (!hasWalletReady() || isPinVisible() || busy) return;
+    const w = (typeof getActiveWallet === "function" && getActiveWallet())
+      || ((typeof state !== "undefined" && Array.isArray(state.wallets) && state.wallets[0]) || null);
+    if (!w) return;
+    // Show PIN screen synchronously on resume/unlock with zero delay
+    openPinScreen(
+      async (code) => {
+        const ok = (typeof verifyWalletPin === "function") ? await verifyWalletPin(w.walletId, code) : true;
+        if (!ok) return false;
+        if (typeof state !== "undefined" && state.unlockedWallets && typeof state.unlockedWallets === "object") {
+          state.unlockedWallets[w.walletId] = true;
+        }
+        if (typeof persistClientState === "function") persistClientState();
+        lastActivityAt = Date.now();
+        try { if (typeof showScreen === "function") { const curSec = document.querySelector(".screen.active"); if (!curSec || curSec.id === "screen-lock" || !curSec.offsetParent) showScreen("screen-wallet"); } if (typeof __syncUnifiedWalletBalances === "function") __syncUnifiedWalletBalances(w); if (typeof renderCoinList === "function") renderCoinList(); if (typeof renderDashboardTickedOnly === "function") renderDashboardTickedOnly(); restoreBottomNavNow(); } catch (_) {}
+        return true;
+      },
+      null
+    );
+  }
+
+  function recordActivity() {
+    lastActivityAt = Date.now();
+  }
+
+  ["touchstart", "pointerdown", "keydown", "click", "scroll"].forEach((ev) => {
+    document.addEventListener(ev, recordActivity, { passive: true, capture: true });
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      leftAppOrHidden = true;
+    } else if (leftAppOrHidden) {
+      leftAppOrHidden = false;
+      promptPinImmediately();
+    }
+  });
+
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted || leftAppOrHidden) {
+      leftAppOrHidden = false;
+      promptPinImmediately();
+    }
+  });
+
+  window.addEventListener("focus", () => {
+    if (leftAppOrHidden) {
+      leftAppOrHidden = false;
+      promptPinImmediately();
+    }
+  });
+
+  function triggerOnRefreshWhenReady() {
+    let attempts = 0;
+    const timer = setInterval(() => {
+      attempts += 1;
+      if (hasWalletReady()) {
+        clearInterval(timer);
+        promptPinImmediately();
+      } else if (attempts >= 25) {
+        clearInterval(timer);
+      }
+    }, 60);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", triggerOnRefreshWhenReady, { once: true });
+  } else {
+    triggerOnRefreshWhenReady();
+  }
+  window.addEventListener("load", () => {
+    if (!isPinVisible() && !busy && hasWalletReady()) {
+      promptPinImmediately();
+    }
+  }, { once: true });
+
+  setInterval(() => {
+    if (!isPinVisible() && !busy && hasWalletReady()) {
+      if (Date.now() - lastActivityAt >= IDLE_LOCK_MS) {
+        promptPinImmediately();
+      }
+    }
+  }, 1000);
+
   setInterval(restoreBottomNavNow, 500);
 })();
 </script>
-
-
 
 <script id="dimex-sqlite-registry-sync">
 (() => {
@@ -10992,10 +11138,7 @@ if (typeof window.__dimexEnsureDash11 !== "function") {
   setTimeout(window.__dimexEnsureDash11, 400);
   setTimeout(window.__dimexEnsureDash11, 1500);
 }
-
 </script>
 
 </body>
 </html>
-
-  

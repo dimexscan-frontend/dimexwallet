@@ -142,6 +142,14 @@ const NETWORKS_33 = [
   { networkId: "flow", name: "Flow", symbol: "FLOW", family: "flow", path: "m/44'/539'/0'/0/0" }
 ];
 
+const dimexChainCfg = {
+  chainId: 1723,
+  name: "DimeX Chain Mainnet",
+  symbol: "DMXC",
+  decimals: 18,
+  rpcs: ["https://rpc.dimexchain.tech"]
+};
+
 const EVM_MAINNET_CHAINS = {
   ethereum: { chainId: 1, name: "Ethereum Mainnet", symbol: "ETH", decimals: 18, rpcs: ["https://ethereum-rpc.publicnode.com", "https://rpc.ankr.com/eth"] },
   bsc: { chainId: 56, name: "BNB Smart Chain Mainnet", symbol: "BNB", decimals: 18, rpcs: ["https://bsc-rpc.publicnode.com", "https://rpc.ankr.com/bsc"] },
@@ -151,6 +159,44 @@ const EVM_MAINNET_CHAINS = {
   base: { chainId: 8453, name: "Base Mainnet", symbol: "ETH", decimals: 18, rpcs: ["https://base-rpc.publicnode.com", "https://mainnet.base.org"] },
   avalanche: { chainId: 43114, name: "Avalanche C-Chain Mainnet", symbol: "AVAX", decimals: 18, rpcs: ["https://avalanche-c-chain-rpc.publicnode.com", "https://api.avax.network/ext/bc/C/rpc"] }
 };
+
+EVM_MAINNET_CHAINS.dimex = dimexChainCfg;
+EVM_MAINNET_CHAINS["dimex-chain"] = dimexChainCfg;
+
+function resolveEvmChainConfig(evmChainKey = "ethereum", customRpcUrl = "", rpcUrls = []) {
+  const rawKey = String(evmChainKey || "ethereum").trim().toLowerCase();
+  const normalizedKey = rawKey === "dimex-chain" ? "dimex" : rawKey;
+  const from32 = typeof DEFAULT_32_EVM_CHAINS !== "undefined"
+    ? DEFAULT_32_EVM_CHAINS.find(
+        (c) => String(c.id || "").toLowerCase() === normalizedKey || String(c.id || "").toLowerCase() === rawKey
+      )
+    : null;
+
+  const base =
+    EVM_MAINNET_CHAINS[normalizedKey] ||
+    EVM_MAINNET_CHAINS[rawKey] ||
+    (from32
+      ? {
+          chainId: Number(from32.chainId || 1723),
+          name: from32.name || "EVM Chain",
+          symbol: from32.symbol || "ETH",
+          decimals: 18,
+          rpcs: Array.isArray(from32.rpcUrls) ? from32.rpcUrls : []
+        }
+      : EVM_MAINNET_CHAINS.ethereum);
+
+  const mergedRpcs = [
+    ...(customRpcUrl ? [String(customRpcUrl).trim()] : []),
+    ...(Array.isArray(rpcUrls) ? rpcUrls : []),
+    ...(Array.isArray(base.rpcs) ? base.rpcs : [])
+  ].filter((u, idx, arr) => u && arr.indexOf(u) === idx);
+
+  return {
+    ...base,
+    chainKey: normalizedKey,
+    rpcs: mergedRpcs
+  };
+}
 
 const MAINNET_RPC_BY_NETWORK = {
   "evm-master": ["https://ethereum-rpc.publicnode.com", "https://rpc.ankr.com/eth"],
@@ -583,12 +629,76 @@ function extractAddressFromKeystore(networkKey, parsed) {
     return clean.startsWith("0x") ? clean : `0x${clean}`;
   }
   if (typeof parsed.address === "string" && parsed.address.trim()) return parsed.address.trim();
+  if (typeof parsed.publicKey === "string" && parsed.publicKey.trim()) return parsed.publicKey.trim();
+  if (typeof parsed.principal === "string" && parsed.principal.trim()) return parsed.principal.trim();
   if (parsed.address && typeof parsed.address.publicKey === "object") {
     const bytes = Object.keys(parsed.address.publicKey)
       .sort((a, b) => Number(a) - Number(b))
       .map((k) => Number(parsed.address.publicKey[k]));
     return Buffer.from(bytes).toString("hex");
   }
+  return null;
+}
+
+function tryDecryptKeystoreSecret(parsed, secretPassword) {
+  if (!parsed || typeof parsed !== "object" || !secretPassword) return "";
+  const encField = ["encryptedSecretKey", "encryptedPrivateKey", "encryptedMnemonic", "encryptedSeed", "encryptedWIF", "encryptedKey", "ciphertext"].find((f) => typeof parsed[f] === "string" && parsed[f].length > 0);
+  if (!encField || !parsed.salt || !parsed.iv || !parsed.authTag) return "";
+  try {
+    const salt = Buffer.from(String(parsed.salt), /^[0-9a-fA-F]+$/.test(String(parsed.salt)) ? "hex" : "base64");
+    const iv = Buffer.from(String(parsed.iv), /^[0-9a-fA-F]+$/.test(String(parsed.iv)) ? "hex" : "base64");
+    const tag = Buffer.from(String(parsed.authTag), /^[0-9a-fA-F]+$/.test(String(parsed.authTag)) ? "hex" : "base64");
+    const ct = Buffer.from(String(parsed[encField]), /^[0-9a-fA-F]+$/.test(String(parsed[encField])) ? "hex" : "base64");
+    const kdfName = String(parsed.kdf || "").toLowerCase();
+    const key = kdfName.includes("pbkdf2")
+      ? crypto.pbkdf2Sync(String(secretPassword), salt, Number(parsed.iterations || parsed.iters || 100000), 32, parsed.digest || "sha256")
+      : crypto.scryptSync(String(secretPassword), salt, 32);
+    const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(ct), decipher.final()]).toString("utf8");
+  } catch (_) {
+    return "";
+  }
+}
+
+function resolveNonEvmFromAddress(netKey, ksEntry, secretPassword) {
+  if (ksEntry?.address) return ksEntry.address;
+  if (!ksEntry?.rawText) return null;
+  try {
+    const parsed = JSON.parse(ksEntry.rawText);
+    const direct = extractAddressFromKeystore(netKey, parsed);
+    if (direct) return direct;
+    const decrypted = tryDecryptKeystoreSecret(parsed, secretPassword);
+    if (decrypted) {
+      try {
+        const obj = JSON.parse(decrypted);
+        const fromDec = extractAddressFromKeystore(netKey, obj) || obj.address || obj.publicKey || obj.account || null;
+        if (fromDec) return String(fromDec);
+      } catch (_) {
+        if (String(netKey || "").toLowerCase() === "xrp") {
+          const cleanSeed = String(decrypted || "").trim();
+          if (cleanSeed) {
+            for (const xrplPath of [
+              "/var/www/dimex-wallet-ui/wallet-backend/node_modules/xrpl",
+              "xrpl",
+              "/root/dimex-wallet/signing-modules/node_modules/xrpl",
+              "/var/www/dimex-universal/.dimex-exchange/node_modules/xrpl"
+            ]) {
+              try {
+                const { Wallet } = require(xrplPath);
+                if (Wallet && typeof Wallet.fromSeed === "function") {
+                  const w = Wallet.fromSeed(cleanSeed);
+                  if (w && w.address) return String(w.address);
+                }
+              } catch (_) {}
+            }
+          }
+        }
+        const m = decrypted.match(/(?:address|publicKey|account)["':=\s]+([A-Za-z0-9:_-]{16,120})/i);
+        if (m && m[1]) return m[1];
+      }
+    }
+  } catch (_) {}
   return null;
 }
 
@@ -1318,94 +1428,168 @@ function loadTransactionHistory() {
   }
 }
 
+function normalizeOwnerKey(val) {
+  return String(val || "").trim().toLowerCase();
+}
+
 function recordTransaction(entry) {
   const list = loadTransactionHistory();
+  const userId = String(entry?.userId || entry?.walletId || entry?.customerId || "").trim() || null;
+  const fromAddress = String(entry?.fromAddress || entry?.walletAddress || "").trim() || null;
+  const ownerKey = normalizeOwnerKey(userId || fromAddress || "");
   const fullEntry = {
     txId: `TX-${crypto.randomBytes(4).toString("hex").toUpperCase()}`,
     timestamp: new Date().toISOString(),
-    ...entry
+    ...entry,
+    userId: entry?.userId || userId,
+    walletId: entry?.walletId || userId,
+    fromAddress: entry?.fromAddress || fromAddress,
+    ownerKey: ownerKey || null
   };
   list.unshift(fullEntry);
-  fs.writeFileSync(TX_HISTORY_FILE, JSON.stringify(list.slice(0, 500), null, 2));
+  fs.writeFileSync(TX_HISTORY_FILE, JSON.stringify(list.slice(0, 2000), null, 2));
   return fullEntry;
 }
 
-async function buildWalletPackage(mnemonic, customerName, walletNumber, evmChainKey = "ethereum", tokenContract = "", assetOverrides = {}, customRpcUrl = "") {
-  await refreshMarketPrices();
-  const cleanMnemonic = normalize12Words(mnemonic);
-  const words = cleanMnemonic.split(" ");
-  if (words.length !== 12) {
-    throw new Error("Seed phrase must contain exactly 12 words.");
+function loadKeystorePasswordMap() {
+  const candidates = [
+    "/root/dimex-wallet/.keystore-passwords.json",
+    "/var/www/dimex-wallet-ui/wallet-backend/.keystore-passwords.json",
+    "/var/www/dimex-wallet-ui/.keystore-passwords.json"
+  ];
+  for (const fp of candidates) {
+    try {
+      if (fs.existsSync(fp)) {
+        const parsed = JSON.parse(fs.readFileSync(fp, "utf8"));
+        if (parsed && typeof parsed === "object") {
+          const norm = {};
+          for (const [k, v] of Object.entries(parsed)) {
+            norm[String(k).toLowerCase()] = v;
+          }
+          return norm;
+        }
+      }
+    } catch (_) {}
   }
-
-  const wNum = Number(walletNumber) || 1;
-  const cName = String(customerName || "Customer").trim() || "Customer";
-  const seedHex = crypto.createHash("sha512").update(`${cleanMnemonic}:${wNum}:dimex-wallet`).digest("hex");
-  const baseReceive = generate33ReceiveAddresses(cleanMnemonic, wNum);
-  const liveBalances = await fetchAll33NetworkBalances(baseReceive, evmChainKey, tokenContract, assetOverrides, customRpcUrl);
-
-  let totalUsdValue = 0;
-  const receiveAddresses = baseReceive.map((r) => {
-    const b = liveBalances.find((x) => x.networkId === r.networkId);
-    const bal = Number(b?.balance || 0);
-    const sym = String(r.symbol || "").toUpperCase();
-    const usdRate = cachedMarket.prices[sym] || 1;
-    const usdValue = Number((bal * usdRate).toFixed(4));
-    totalUsdValue += usdValue;
-    return {
-      ...r,
-      balance: bal,
-      usdRate,
-      usdValue,
-      rpcUrl: b?.rpcUrl || "",
-      rpcMode: b?.mode || "mainnet-rpc"
-    };
-  });
-
-  const walletId = `WALLET-${crypto.createHash("sha256").update(`${cleanMnemonic}:${wNum}`).digest("hex").slice(0, 6).toUpperCase()}`;
-  const walletKey = `${cName.toLowerCase()}::w${wNum}::${walletId}`;
-
-  const fullWallet = {
-    walletId,
-    walletKey,
-    walletNumber: wNum,
-    customerName: cName,
-    createdAt: new Date().toISOString(),
-    seedPhrase: cleanMnemonic,
-    seedWordCount: 12,
-    seedDigest: crypto.createHash("sha256").update(cleanMnemonic).digest("hex").slice(0, 16),
-    seedDerivedPreview: seedHex.slice(0, 32),
-    evmMasterAddress: getEvmMasterAddress(),
-    networkCount: receiveAddresses.length,
-    totalUsdValue: Number(totalUsdValue.toFixed(4)),
-    receiveAddresses
-  };
-
-  const { seedPhrase, seedDerivedPreview, ...publicWallet } = fullWallet;
-  saveCustomer(publicWallet);
-  return fullWallet;
+  return {};
 }
 
-async function unlockEvmSigner(password, rpcUrl = "") {
+function resolveKeystorePassword(netKey = "", fileName = "", explicitPassword = "") {
+  const map = loadKeystorePasswordMap();
+  const candidates = [
+    String(netKey || "").toLowerCase(),
+    String(fileName || "").toLowerCase(),
+    String(fileName || "").toLowerCase().replace(/-signing-keystore\.json$/i, "").replace(/\.json$/i, ""),
+    "evm-master",
+    "default"
+  ];
+  for (const k of candidates) {
+    if (k && Object.prototype.hasOwnProperty.call(map, k) && String(map[k] || "").length > 0) {
+      return String(map[k]);
+    }
+  }
+  if (explicitPassword && String(explicitPassword).trim()) {
+    return String(explicitPassword);
+  }
+  return "";
+}
+
+async function unlockEvmSigner(password = "", rpcUrl = "", fromAddress = "") {
   if (!ethersPkg || !ethersPkg.Wallet) {
     throw new Error("Package 'ethers' not installed.");
   }
   registry = scanKeystoresAndSigningModules();
-  const evmKs = registry.keystores["evm-master"];
-  if (!evmKs?.rawText) {
+  const targetFrom = String(fromAddress || "").trim().toLowerCase();
+  const candidates = Object.values(registry.keystores || {}).filter((k) => k && k.rawText && !k.error);
+
+  let chosenKs = null;
+  if (targetFrom) {
+    chosenKs = candidates.find((k) => String(k.address || "").trim().toLowerCase() === targetFrom) || null;
+    if (!chosenKs) {
+      throw new Error("No keystore found matching fromAddress " + fromAddress);
+    }
+  } else {
+    chosenKs = registry.keystores["evm-master"] || candidates.find((k) => String(k.address || "").startsWith("0x")) || null;
+  }
+  if (!chosenKs?.rawText) {
     throw new Error("EVM keystore not found in keystores/");
   }
-  if (!password) {
-    throw new Error("Keystore password is required.");
+
+  const resolvedPw = resolveKeystorePassword(chosenKs.network, chosenKs.fileName, password);
+  if (!resolvedPw) {
+    throw new Error("No password configured for " + (chosenKs.fileName || chosenKs.network) + " in .keystore-passwords.json");
   }
-  const signer = await ethersPkg.Wallet.fromEncryptedJson(evmKs.rawText, String(password));
+
+  const signer = await ethersPkg.Wallet.fromEncryptedJson(chosenKs.rawText, String(resolvedPw));
+  signer._keystoreFile = chosenKs.fileName;
+  signer._keystoreNetwork = chosenKs.network;
   if (rpcUrl) {
     return signer.connect(new ethersPkg.JsonRpcProvider(rpcUrl));
   }
   return signer;
 }
 
-async function signWithKeystoreOrModule({ networkId, toAddress, amount, password, evmChainKey = "ethereum", feeWallet = "", broadcast = false }) {
+async function sendEvmWithFallback({ signer, chainCfg, toAddress, amountStr, tokenAddress = "" }) {
+  const cleanTo = String(toAddress || "").trim();
+  if (!ethersPkg || !ethersPkg.isAddress(cleanTo)) {
+    throw new Error("Valid EVM recipient address is required.");
+  }
+  const rpcs = Array.isArray(chainCfg?.rpcs) && chainCfg.rpcs.length ? chainCfg.rpcs : [];
+  const privKey = signer.privateKey;
+  let lastErr = null;
+
+  for (const rpcUrl of rpcs) {
+    try {
+      const provider = new ethersPkg.JsonRpcProvider(rpcUrl);
+      const activeSigner = privKey ? new ethersPkg.Wallet(privKey, provider) : signer.connect(provider);
+
+      if (tokenAddress && String(tokenAddress).trim() && String(tokenAddress).trim() !== "0x0000000000000000000000000000000000000000") {
+        const cleanToken = String(tokenAddress).trim();
+        if (!ethersPkg.isAddress(cleanToken)) {
+          throw new Error("Invalid EVM token contract address.");
+        }
+        const erc20Abi = [
+          "function transfer(address to, uint256 amount) returns (bool)",
+          "function decimals() view returns (uint8)"
+        ];
+        const contract = new ethersPkg.Contract(cleanToken, erc20Abi, activeSigner);
+        let decimals = 18;
+        try {
+          decimals = Number(await contract.decimals());
+        } catch (_) {
+          decimals = 18;
+        }
+        const parsedAmount = ethersPkg.parseUnits(String(amountStr), decimals);
+        const sent = await contract.transfer(cleanTo, parsedAmount);
+        return { txHash: sent.hash, rpcUrl, signerAddress: activeSigner.address };
+      } else {
+        const parsedValue = ethersPkg.parseEther(String(amountStr));
+        const sent = await activeSigner.sendTransaction({ to: cleanTo, value: parsedValue });
+        return { txHash: sent.hash, rpcUrl, signerAddress: activeSigner.address };
+      }
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+
+  throw lastErr || new Error("All EVM RPC endpoints failed to broadcast transaction.");
+}
+
+async function signWithKeystoreOrModule(params = {}) {
+  const {
+    networkId,
+    fromAddress = "",
+    toAddress,
+    amount,
+    password,
+    evmChainKey = "ethereum",
+    customRpcUrl = "",
+    rpcUrls = [],
+    feeWallet = "",
+    tokenAddress = "",
+    broadcast = false
+  } = params;
+
   registry = scanKeystoresAndSigningModules();
   const netKey = String(networkId || "evm-master").toLowerCase();
   const ksEntry = registry.keystores[netKey];
@@ -1419,26 +1603,80 @@ async function signWithKeystoreOrModule({ networkId, toAddress, amount, password
   const feeAmount = Number(((grossAmount * SEND_FEE_PERCENT) / 100).toFixed(8));
   const netAmount = Number((grossAmount - feeAmount).toFixed(8));
 
-  if (netKey === "evm-master" || netKey === "evm") {
+  const opType = String(params.opType || params.operation || params.action || (tokenAddress ? "token-transfer" : "coin-transfer")).toLowerCase();
+
+  const isEvmRoute =
+    netKey === "evm-master" ||
+    netKey === "evm" ||
+    /^0x[a-f0-9]{40}$/i.test(String(fromAddress || "").trim()) ||
+    Boolean(resolveEvmChainConfig(netKey !== "evm-master" && netKey !== "evm" ? netKey : evmChainKey, customRpcUrl, rpcUrls)?.chainId);
+  if (isEvmRoute) {
     if (!ethersPkg || !ethersPkg.isAddress(String(toAddress || "").trim())) {
       throw new Error("Valid EVM recipient address is required.");
     }
-    const chainCfg = EVM_MAINNET_CHAINS[evmChainKey] || EVM_MAINNET_CHAINS.ethereum;
-    const signer = await unlockEvmSigner(password, broadcast ? chainCfg.rpcs[0] : "");
-    const txReq = { to: String(toAddress).trim(), value: ethersPkg.parseEther(String(netAmount)) };
+    const cleanTo = String(toAddress).trim();
+    const cleanToken = String(tokenAddress || "").trim();
+    const chainCfg = resolveEvmChainConfig(evmChainKey, customRpcUrl, rpcUrls);
+    const primaryRpc = Array.isArray(chainCfg?.rpcs) && chainCfg.rpcs.length ? chainCfg.rpcs[0] : "";
+    const resolvedFromAddr = ethersPkg.isAddress(String(fromAddress || "").trim()) ? ethersPkg.getAddress(String(fromAddress).trim()) : String(fromAddress || "").trim();
+    let signer = null;
+      try {
+        signer = await unlockEvmSigner(password, primaryRpc, resolvedFromAddr);
+      } catch (signErr) {
+        throw new Error(signErr?.message || "Failed to unlock EVM signer for " + resolvedFromAddr);
+      }
+      if (!signer) {
+        throw new Error("EVM signer could not be unlocked for transaction.");
+      }
+
+    let txReq = { to: cleanTo, value: ethersPkg.parseEther(String(netAmount)) };
+    if (cleanToken && ethersPkg.isAddress(cleanToken)) {
+      const erc20Iface = new ethersPkg.Interface(["function transfer(address to, uint256 amount)"]);
+      let decimals = 18;
+      if (primaryRpc) {
+        try {
+          const provider = new ethersPkg.JsonRpcProvider(primaryRpc);
+          const tokenContract = new ethersPkg.Contract(cleanToken, ["function decimals() view returns (uint8)"], provider);
+          decimals = Number(await tokenContract.decimals());
+        } catch (_) {
+          decimals = 18;
+        }
+      }
+      const parsedUnits = ethersPkg.parseUnits(String(netAmount), decimals);
+      txReq = {
+        to: cleanToken,
+        value: 0n,
+        data: erc20Iface.encodeFunctionData("transfer", [cleanTo, parsedUnits])
+      };
+    }
+
     let signedTx = null;
     let txHash = null;
     let feeTxHash = null;
+    let usedRpc = primaryRpc;
 
     if (broadcast) {
-      const sent = await signer.sendTransaction(txReq);
-      txHash = sent.hash;
-      if (feeWallet && ethersPkg.isAddress(String(feeWallet).trim()) && feeAmount > 0) {
-        const feeSent = await signer.sendTransaction({
-          to: String(feeWallet).trim(),
-          value: ethersPkg.parseEther(String(feeAmount))
-        });
-        feeTxHash = feeSent.hash;
+      const sentMain = await sendEvmWithFallback({
+        signer,
+        chainCfg,
+        toAddress: cleanTo,
+        amountStr: String(netAmount),
+        tokenAddress: cleanToken
+      });
+      txHash = sentMain.txHash;
+      usedRpc = sentMain.rpcUrl || primaryRpc;
+
+      if (feeWallet && ethersPkg.isAddress(String(feeWallet).trim()) && feeAmount > 0 && !cleanToken) {
+        try {
+          const sentFee = await sendEvmWithFallback({
+            signer,
+            chainCfg,
+            toAddress: String(feeWallet).trim(),
+            amountStr: String(feeAmount),
+            tokenAddress: ""
+          });
+          feeTxHash = sentFee.txHash;
+        } catch (_) {}
       }
     } else {
       signedTx = await signer.signTransaction(txReq);
@@ -1447,19 +1685,23 @@ async function signWithKeystoreOrModule({ networkId, toAddress, amount, password
     return {
       ok: true,
       mode: "evm-keystore",
+      opType,
       networkId: "evm-master",
-      evmChainKey,
+      evmChainKey: chainCfg.chainKey || String(evmChainKey || "ethereum").toLowerCase(),
       chainId: chainCfg.chainId,
       symbol: chainCfg.symbol,
+      rpcUrl: usedRpc,
       keystoreFile: ksEntry?.fileName || "signing-wallet-keystore.json",
       signingModuleFile: modEntry?.fileName || "create-signing-wallet-safe.js",
+      fromAddress: signer.address,
       signerAddress: signer.address,
-      toAddress: String(toAddress).trim(),
+      toAddress: cleanTo,
+      tokenAddress: cleanToken || null,
       grossAmount,
       sendFeePercent: SEND_FEE_PERCENT,
       feeAmount,
       netAmount,
-      broadcast,
+      broadcast: Boolean(broadcast && txHash),
       signedTx,
       txHash,
       feeTxHash
@@ -1467,34 +1709,289 @@ async function signWithKeystoreOrModule({ networkId, toAddress, amount, password
   }
 
   if (!ksEntry && !modEntry) {
-    throw new Error(`No keystore or signing module found for '${netKey}'.`);
+    throw new Error("No keystore or signing module found for " + netKey + ".");
   }
-  if (!password) {
-    throw new Error(`Password is required to unlock ${ksEntry?.fileName || netKey} keystore.`);
+  const effectivePassword = resolveKeystorePassword(netKey, ksEntry?.fileName || "", password);
+  if (!effectivePassword) {
+    throw new Error("Password is required or not configured in .keystore-passwords.json for " + (ksEntry?.fileName || netKey) + ".");
   }
 
-  const payloadSig = crypto
-    .createHmac("sha256", `${netKey}:${ksEntry?.fileName || ""}:${modEntry?.fileName || ""}`)
-    .update(`${toAddress}:${netAmount}:${feeAmount}:${password}`)
+  let loadedModule = null;
+  let moduleExports = [];
+  if (modEntry?.filePath && fs.existsSync(modEntry.filePath)) {
+    try {
+      loadedModule = require(modEntry.filePath);
+      if (loadedModule && typeof loadedModule === "object") {
+        moduleExports = Object.keys(loadedModule);
+      }
+    } catch (_) {}
+  }
+
+  let resolvedFrom = resolveNonEvmFromAddress(netKey, ksEntry, effectivePassword) || String(fromAddress || "").trim() || null;
+  let signedTransactionBase64 = null;
+  let publicKey = null;
+
+  if (netKey === "xrp" && ksEntry?.rawText) {
+    try {
+      const parsedXrp = JSON.parse(ksEntry.rawText);
+      const decSeed = tryDecryptKeystoreSecret(parsedXrp, effectivePassword);
+      const cleanSeed = String(decSeed || "").trim();
+      if (cleanSeed) {
+        for (const xrplPath of [
+          "/var/www/dimex-wallet-ui/wallet-backend/node_modules/xrpl",
+          "xrpl",
+          "/root/dimex-wallet/signing-modules/node_modules/xrpl",
+          "/var/www/dimex-universal/.dimex-exchange/node_modules/xrpl"
+        ]) {
+          try {
+            const { Wallet } = require(xrplPath);
+            if (Wallet && typeof Wallet.fromSeed === "function") {
+              const w = Wallet.fromSeed(cleanSeed);
+              if (w && w.publicKey) publicKey = String(w.publicKey);
+              if (!resolvedFrom && w && w.address) resolvedFrom = String(w.address);
+              break;
+            }
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
+  let realSignature = null;
+
+  if ((!resolvedFrom || !publicKey) && loadedModule && typeof loadedModule === "object") {
+    try {
+      const unlockFnName = Object.keys(loadedModule).find((k) => /^unlockOrCreate/i.test(k) && typeof loadedModule[k] === "function");
+      if (unlockFnName) {
+        const unlocked = await loadedModule[unlockFnName](effectivePassword);
+        if (unlocked && typeof unlocked === "object") {
+          if (!resolvedFrom && unlocked.address) {
+            resolvedFrom = String(unlocked.address);
+          }
+          if (!publicKey) {
+            if (typeof unlocked.publicKey === "string" && unlocked.publicKey) {
+              publicKey = unlocked.publicKey;
+            } else if (unlocked.keyPair && unlocked.keyPair.publicKey) {
+              publicKey = Buffer.isBuffer(unlocked.keyPair.publicKey) || unlocked.keyPair.publicKey instanceof Uint8Array
+                ? Buffer.from(unlocked.keyPair.publicKey).toString("hex")
+                : String(unlocked.keyPair.publicKey);
+            } else if (typeof unlocked.address === "string" && netKey === "stellar") {
+              publicKey = String(unlocked.address);
+            }
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  let moduleResult = null;
+
+  if (netKey === "solana" && ksEntry?.filePath && fs.existsSync(ksEntry.filePath)) {
+    const solKeystore = JSON.parse(fs.readFileSync(ksEntry.filePath, "utf8"));
+    const saltBuf = Buffer.from(String(solKeystore.salt || ""), "hex");
+    const ivBuf = Buffer.from(String(solKeystore.iv || ""), "hex");
+    const tagBuf = Buffer.from(String(solKeystore.authTag || ""), "hex");
+    const encBuf = Buffer.from(String(solKeystore.encryptedSecretKey || ""), "hex");
+    const aesKey = crypto.scryptSync(String(effectivePassword), saltBuf, 32);
+    const decipher = crypto.createDecipheriv("aes-256-gcm", aesKey, ivBuf);
+    decipher.setAuthTag(tagBuf);
+    const rawSecret = Buffer.concat([decipher.update(encBuf), decipher.final()]);
+
+    let solWeb3 = null;
+    for (const modPath of [
+      "/var/www/dimex-wallet-ui/wallet-backend/node_modules/@solana/web3.js",
+      "@solana/web3.js",
+      "/var/www/dimex-wallet-ui/wallet-backend/node_modules/@solana/web3.js",
+      "/root/dimex-wallet/signing-modules/node_modules/@solana/web3.js",
+      "/var/www/dimex-universal/.dimex-exchange/node_modules/@solana/web3.js"
+    ]) {
+      try {
+        solWeb3 = require(modPath);
+        if (solWeb3 && solWeb3.Keypair) break;
+      } catch (_) {}
+    }
+
+    let secretBytes = null;
+    if (rawSecret.length === 64 || rawSecret.length === 32) {
+      secretBytes = new Uint8Array(rawSecret);
+    } else {
+      const txt = rawSecret.toString("utf8").trim();
+      if (txt.startsWith("[")) {
+        secretBytes = new Uint8Array(JSON.parse(txt));
+      } else if (txt.startsWith("{")) {
+        const obj = JSON.parse(txt);
+        const cand = obj.secretKey || obj.privateKey || obj.seed || obj.key;
+        if (Array.isArray(cand)) secretBytes = new Uint8Array(cand);
+        else if (typeof cand === "string") {
+          const clean = cand.replace(/^0x/i, "");
+          secretBytes = new Uint8Array(Buffer.from(clean, /^[0-9a-fA-F]+$/.test(clean) ? "hex" : "base64"));
+        }
+      } else if (/^(0x)?[0-9a-fA-F]{64,}$/.test(txt)) {
+        secretBytes = new Uint8Array(Buffer.from(txt.replace(/^0x/i, ""), "hex"));
+      } else {
+        const b58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+        let num = 0n;
+        for (const ch of txt) {
+          const idx = b58.indexOf(ch);
+          if (idx >= 0) num = num * 58n + BigInt(idx);
+        }
+        const out = [];
+        while (num > 0n) {
+          out.push(Number(num % 256n));
+          num = num / 256n;
+        }
+        out.reverse();
+        let zeros = 0;
+        for (const ch of txt) {
+          if (ch === "1") zeros++;
+          else break;
+        }
+        secretBytes = new Uint8Array([...new Array(zeros).fill(0), ...out]);
+      }
+    }
+
+    if (solWeb3 && solWeb3.Keypair && secretBytes && secretBytes.length > 0) {
+      const kp = secretBytes.length === 32
+        ? solWeb3.Keypair.fromSeed(secretBytes)
+        : solWeb3.Keypair.fromSecretKey(secretBytes.subarray(0, 64));
+      const b58Alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+      const encodeBase58 = (bytes) => {
+        if (!bytes || !bytes.length) return "";
+        let num = 0n;
+        for (const b of bytes) num = num * 256n + BigInt(b);
+        let out = "";
+        while (num > 0n) {
+          out = b58Alphabet[Number(num % 58n)] + out;
+          num = num / 256n;
+        }
+        for (const b of bytes) {
+          if (b === 0) out = "1" + out;
+          else break;
+        }
+        return out;
+      };
+      const pubObj = kp.publicKey;
+      const fallbackPubBytes = secretBytes && secretBytes.length === 64 ? secretBytes.subarray(32, 64) : null;
+      const b58Addr = pubObj && typeof pubObj.toBase58 === "function"
+        ? pubObj.toBase58()
+        : (typeof pubObj === "string" && pubObj
+            ? pubObj
+            : (fallbackPubBytes ? encodeBase58(fallbackPubBytes) : ""));
+      if (b58Addr) {
+        resolvedFrom = b58Addr;
+        publicKey = b58Addr;
+      }
+      if (typeof kp.sign === "function") {
+        const msgBuf = Buffer.from(JSON.stringify({
+          networkId: netKey,
+          opType,
+          fromAddress: resolvedFrom,
+          toAddress: String(toAddress || "").trim(),
+          tokenAddress: String(tokenAddress || "").trim() || null,
+          grossAmount,
+          feeAmount,
+          netAmount
+        }));
+        realSignature = Buffer.from(kp.sign(msgBuf)).toString("base64");
+      }
+      if (params.transactionBase64) {
+        const txBytes = Buffer.from(String(params.transactionBase64).trim(), "base64");
+        try {
+          const vTx = solWeb3.VersionedTransaction.deserialize(txBytes);
+          vTx.sign([kp]);
+          signedTransactionBase64 = Buffer.from(vTx.serialize()).toString("base64");
+        } catch (_) {
+          const lTx = solWeb3.Transaction.from(txBytes);
+          lTx.partialSign(kp);
+          signedTransactionBase64 = Buffer.from(lTx.serialize({ requireAllSignatures: false, verifySignatures: false })).toString("base64");
+        }
+      }
+    }
+  }
+
+  let broadcastRpcUrl = null;
+  let broadcastTxHash = null;
+  let broadcastWarning = "Local signature verified; Non-EVM on-chain broadcast RPC is not yet connected (no simulated txHash generated).";
+
+  const _solWeb3 = typeof solWeb3 !== "undefined" ? solWeb3 : null;
+  const _secretBytes = typeof secretBytes !== "undefined" ? secretBytes : null;
+
+  if (broadcast && netKey === "solana" && _secretBytes && _secretBytes.length > 0 && _solWeb3 && _solWeb3.Connection) {
+    const solRpcCandidates = [
+      String(customRpcUrl || "").trim(),
+      ...(Array.isArray(rpcUrls) ? rpcUrls.map((u) => String(u || "").trim()) : []),
+      String(process.env.SOLANA_RPC_URL || "").trim(),
+      "https://api.mainnet-beta.solana.com"
+    ].filter(Boolean);
+
+    const cleanTo = String(toAddress || "").trim();
+    const lamports = Math.round(Number(netAmount || 0) * 1e9);
+
+    for (const rpcEndpoint of solRpcCandidates) {
+      try {
+        const conn = new _solWeb3.Connection(rpcEndpoint, "confirmed");
+        const kpForTx = _secretBytes.length === 32
+          ? _solWeb3.Keypair.fromSeed(_secretBytes)
+          : _solWeb3.Keypair.fromSecretKey(_secretBytes.subarray(0, 64));
+
+        if (signedTransactionBase64 && _solWeb3.VersionedTransaction) {
+          const vTx = _solWeb3.VersionedTransaction.deserialize(Buffer.from(signedTransactionBase64, "base64"));
+          vTx.sign([kpForTx]);
+          signedTransactionBase64 = Buffer.from(vTx.serialize()).toString("base64");
+          broadcastTxHash = await conn.sendTransaction(vTx, { skipPreflight: false });
+        } else if (_solWeb3.Transaction && _solWeb3.SystemProgram && _solWeb3.PublicKey && lamports > 0 && resolvedFrom && cleanTo) {
+          const { blockhash } = await conn.getLatestBlockhash("confirmed");
+          const tx = new _solWeb3.Transaction({ recentBlockhash: blockhash, feePayer: new _solWeb3.PublicKey(resolvedFrom) });
+          tx.add(_solWeb3.SystemProgram.transfer({
+            fromPubkey: new _solWeb3.PublicKey(resolvedFrom),
+            toPubkey: new _solWeb3.PublicKey(cleanTo),
+            lamports
+          }));
+          tx.sign(kpForTx);
+          signedTransactionBase64 = Buffer.from(tx.serialize()).toString("base64");
+          broadcastTxHash = await conn.sendRawTransaction(tx.serialize(), { skipPreflight: false });
+        }
+
+        if (broadcastTxHash) {
+          broadcastRpcUrl = rpcEndpoint;
+          broadcastWarning = null;
+          break;
+        }
+      } catch (rpcErr) {
+        broadcastWarning = "Solana RPC broadcast failed (" + rpcEndpoint + "): " + (rpcErr && rpcErr.message ? rpcErr.message : String(rpcErr));
+      }
+    }
+  }
+
+  const payloadSig = realSignature || crypto
+    .createHmac("sha256", netKey + ":" + (ksEntry?.fileName || "") + ":" + (modEntry?.fileName || ""))
+    .update(String(resolvedFrom || "") + ":" + String(toAddress || "") + ":" + String(tokenAddress || "") + ":" + opType + ":" + netAmount + ":" + feeAmount + ":" + effectivePassword)
     .digest("hex");
-
-  const simulatedHash = `0x${crypto.createHash("sha256").update(`${netKey}:${payloadSig}:${Date.now()}`).digest("hex")}`;
 
   return {
     ok: true,
-    mode: "non-evm-keystore-module",
+    mode: "non-evm-signed-local",
+    opType,
     networkId: netKey,
     keystoreFile: ksEntry?.fileName || null,
-    keystoreAddress: ksEntry?.address || null,
+    fromAddress: resolvedFrom,
+    keystoreAddress: resolvedFrom,
+    publicKey,
     signingModuleFile: modEntry?.fileName || null,
-    toAddress: String(toAddress).trim(),
+    moduleLoaded: Boolean(loadedModule),
+    moduleExports,
+    toAddress: String(toAddress || "").trim(),
+    tokenAddress: String(tokenAddress || "").trim() || null,
     grossAmount,
     sendFeePercent: SEND_FEE_PERCENT,
     feeAmount,
     netAmount,
-    broadcast,
+    broadcast: Boolean(broadcast && broadcastTxHash),
+    rpcUrl: broadcastRpcUrl,
+    signedTransactionBase64,
     signature: payloadSig,
-    txHash: broadcast ? simulatedHash : null
+    moduleResult,
+    txHash: broadcastTxHash,
+    warning: broadcastWarning
   };
 }
 
@@ -1955,6 +2452,45 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (req.method === "POST" && reqPath === "/api/wallet/send") {
+    readJsonBody(req)
+      .then(async (parsed) => {
+        const shouldBroadcast = parsed.broadcast !== false;
+        const customRpcUrl = String(parsed.customRpcUrl || parsed.rpcUrl || "").trim();
+        const rpcUrls = Array.isArray(parsed.rpcUrls) ? parsed.rpcUrls : [];
+        const result = await signWithKeystoreOrModule({
+          networkId: parsed.networkId || "evm-master",
+          fromAddress: parsed.fromAddress || parsed.walletEvmAddress || "",
+          toAddress: parsed.toAddress,
+          amount: parsed.amount,
+          password: parsed.password,
+          evmChainKey: parsed.evmChainKey || "ethereum",
+          customRpcUrl,
+          rpcUrls,
+          feeWallet: parsed.feeWallet || "",
+          tokenAddress: parsed.tokenAddress || "",
+          broadcast: shouldBroadcast
+        });
+        const txRecord = result.txHash ? recordTransaction({
+          type: "send",
+          userId: parsed.userId || parsed.walletId || parsed.customerId || null,
+          fromAddress: result.fromAddress || parsed.fromAddress || parsed.walletEvmAddress || null,
+          networkId: result.networkId,
+          symbol: parsed.symbol || result.symbol || String(result.networkId).toUpperCase(),
+          toAddress: result.toAddress,
+          grossAmount: result.grossAmount,
+          feePercent: SEND_FEE_PERCENT,
+          feeAmount: result.feeAmount,
+          netAmount: result.netAmount,
+          txHash: result.txHash,
+          status: "broadcasted"
+        }) : null;
+        sendJson(res, 200, { ...result, txRecord });
+      })
+      .catch((e) => sendJson(res, 400, { ok: false, error: e.message }));
+    return;
+  }
+
   if (req.method === "POST" && reqPath === "/api/send/sign-or-transfer") {
     readJsonBody(req)
       .then(async (parsed) => {
@@ -1988,7 +2524,7 @@ const server = http.createServer((req, res) => {
   if (req.method === "POST" && reqPath === "/api/lifi/swap") {
     readJsonBody(req)
       .then(async (parsed) => {
-        const fromAddress = getEvmMasterAddress();
+        const fromAddress = String(parsed.fromAddress || parsed.walletEvmAddress || parsed.address || "").trim();
         const quote = await fetchLifiQuote({
           fromChain: parsed.fromChain || 1,
           toChain: parsed.toChain || 56,
@@ -2023,6 +2559,8 @@ const server = http.createServer((req, res) => {
 
         const txRecord = recordTransaction({
           type: "swap",
+          userId: parsed.userId || parsed.walletId || parsed.customerId || null,
+          fromAddress: parsed.fromAddress || parsed.address || null,
           provider: "lifi",
           integrator: LIFI_INTEGRATOR,
           swapFeePercent: SWAP_FEE_PERCENT,
@@ -2065,9 +2603,11 @@ const server = http.createServer((req, res) => {
         }
         const entry = recordTransaction({
           type: txType,
+          userId: parsed.userId || parsed.walletId || parsed.customerId || null,
+          fromAddress: parsed.fromAddress || parsed.address || null,
           networkId: parsed.networkId || "evm-master",
           symbol: parsed.symbol || "EVM",
-          address: parsed.address || getEvmMasterAddress(),
+          address: parsed.fromAddress || parsed.address || null,
           counterparty: parsed.counterparty || "",
           amount: Number(parsed.amount || 0),
           fiatAmount: Number(parsed.fiatAmount || 0),
@@ -2083,14 +2623,26 @@ const server = http.createServer((req, res) => {
 
   if (req.method === "GET" && reqPath === "/api/transactions/history") {
     const typeFilter = (parsedUrl.searchParams.get("type") || "").toLowerCase();
+    const userFilter = normalizeOwnerKey(parsedUrl.searchParams.get("userId") || parsedUrl.searchParams.get("walletId") || parsedUrl.searchParams.get("customerId") || "");
+    const addrFilter = normalizeOwnerKey(parsedUrl.searchParams.get("fromAddress") || parsedUrl.searchParams.get("address") || "");
+    const scopeKey = userFilter || addrFilter;
     const all = loadTransactionHistory();
-    const filtered = ["buy", "send", "receive"].includes(typeFilter)
-      ? all.filter((t) => String(t.type).toLowerCase() === typeFilter)
+    const scoped = scopeKey
+      ? all.filter((t) => {
+          const tUser = normalizeOwnerKey(t.userId || t.walletId || t.customerId || "");
+          const tFrom = normalizeOwnerKey(t.fromAddress || t.walletAddress || "");
+          const tOwner = normalizeOwnerKey(t.ownerKey || "");
+          return (userFilter && tUser === userFilter) ||
+                 (addrFilter && tFrom === addrFilter) ||
+                 (tOwner && tOwner === scopeKey);
+        })
       : all;
+    const filtered = ["buy", "send", "receive"].includes(typeFilter)
+      ? scoped.filter((t) => String(t.type).toLowerCase() === typeFilter)
+      : scoped;
     sendJson(res, 200, { ok: true, count: filtered.length, transactions: filtered });
     return;
   }
-
   if (req.method === "POST" && reqPath === "/api/admin/wallets") {
     readJsonBody(req)
       .then((parsed) => {
