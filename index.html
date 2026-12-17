@@ -2433,6 +2433,9 @@ window.__dimexFormatAmt = function(val, maxDec) {
       if (apiData.coinUsdPrice && typeof apiData.coinUsdPrice === "object") {
         state.coinUsdPrice = { ...state.coinUsdPrice, ...apiData.coinUsdPrice };
       }
+      if (!(Number(state.coinUsdPrice?.DMXC) > 0)) {
+        state.coinUsdPrice = { ...state.coinUsdPrice, DMXC: 0.1 };
+      }
       if (apiData.stockBalances && typeof apiData.stockBalances === "object") {
         state.stockBalances = { ...state.stockBalances, ...apiData.stockBalances };
       }
@@ -2527,7 +2530,10 @@ window.__dimexFormatAmt = function(val, maxDec) {
       if (Array.isArray(state.customTokens) && state.customTokens.length > 0) {
         await Promise.all(
           state.customTokens.map(async (tok) => {
-            const netObj = state.networks.find((n) => n.id === tok.networkId);
+            const rawNid = String(tok.networkId || tok.chainId || tok.network || "").trim().toLowerCase();
+            const aliasMap = { bep20: "bep20", bsc: "bep20", "bnb-chain": "bep20", "56": "bep20", erc20: "erc20", ethereum: "erc20", eth: "erc20", "1": "erc20", trc20: "trc20", tron: "trc20", trx: "trc20", polygon: "polygon", matic: "polygon", pol: "polygon", "137": "polygon", arbitrum: "arbitrum", arb: "arbitrum", "42161": "arbitrum", base: "base", "8453": "base", optimism: "optimism", op: "optimism", "10": "optimism", avalanche: "avalanche", avax: "avalanche", "43114": "avalanche", dimex: "dimex", "dimex-chain": "dimex", "1723": "dimex" };
+            const normNid = aliasMap[rawNid] || rawNid;
+            const netObj = state.networks.find((n) => { const nid = String(n?.id || n?.key || "").toLowerCase(); return nid === normNid || nid === rawNid || (rawNid && String(n?.chainId || "") === rawNid); });
             const rpcList = getRpcListForNetwork(netObj);
             const targetAddr = tok.walletAddress || addr;
             if (rpcList.length > 0 && tok.tokenAddress) {
@@ -4220,7 +4226,7 @@ async function tryCustomerLocalEvmSend(walletObj, asset, fromAddr, toAddr, amtVa
     const cleanTo = String(toAddr || "").trim();
     if (!ethGlobal.isAddress(cleanTo)) return null;
     const cleanToken = String(tokenAddr || "").trim();
-    const rpcs = Array.isArray(rpcList) && rpcList.length ? rpcList : ["https://rpc.dimexchain.tech"];
+    const rpcs = Array.isArray(rpcList) && rpcList.length ? rpcList : [];
     let lastErr = null;
     for (const rpcUrl of rpcs) {
       try {
@@ -4276,9 +4282,10 @@ async function tryCustomerLocalEvmSend(walletObj, asset, fromAddr, toAddr, amtVa
         signature = "pin-verified:" + String(Date.now());
       }
 
+      let matchR = null;
       let fromAddrResolved = "";
       try {
-        const matchR = Array.isArray(w?.receiveAddresses)
+        matchR = Array.isArray(w?.receiveAddresses)
           ? w.receiveAddresses.find(
               (r) =>
                 String(r.networkId || "").trim().toLowerCase() === String(asset?.networkId || "").trim().toLowerCase() ||
@@ -4304,9 +4311,27 @@ async function tryCustomerLocalEvmSend(walletObj, asset, fromAddr, toAddr, amtVa
           target.family === "evm" ||
           /^0x[a-fA-F0-9]{40}$/.test(String(fromAddrResolved || "").trim()) ||
           /^0x[a-fA-F0-9]{40}$/.test(String(toAddress || "").trim());
-        const rpcCandidates = Array.isArray(asset?.rpcs) && asset.rpcs.length
-          ? asset.rpcs
-          : (asset?.rpcUrl ? [asset.rpcUrl] : ["https://rpc.dimexchain.tech"]);
+        const resolvedNetObj =
+          (typeof state === "object" && state && Array.isArray(state.networks)
+            ? state.networks.find(
+                (n) =>
+                  String(n?.id || "").trim().toLowerCase() === String(target?.evmChainKey || asset?.networkId || "").trim().toLowerCase() ||
+                  String(n?.key || "").trim().toLowerCase() === String(target?.evmChainKey || asset?.networkId || "").trim().toLowerCase()
+              )
+            : null) || {
+            id: target?.evmChainKey || asset?.networkId || "",
+            symbol: asset?.symbol || "",
+            family: target?.family || "evm",
+            rpcUrl: asset?.rpcUrl || matchR?.rpcUrl || "",
+            rpcUrls: Array.isArray(asset?.rpcs) ? asset.rpcs : []
+          };
+        const rpcFromPool = typeof getRpcListForNetwork === "function" ? getRpcListForNetwork(resolvedNetObj) : [];
+        const rpcCandidates = Array.from(new Set([
+          ...(Array.isArray(asset?.rpcs) ? asset.rpcs : []),
+          ...(asset?.rpcUrl ? [asset.rpcUrl] : []),
+          ...(matchR?.rpcUrl ? [matchR.rpcUrl] : []),
+          ...rpcFromPool
+        ].filter((u) => /^https?:\/\//i.test(String(u || "").trim()))));
         if (isEvmAsset && w) {
           const localSent = await tryCustomerLocalEvmSend(
             w,
@@ -4322,9 +4347,9 @@ async function tryCustomerLocalEvmSend(walletObj, asset, fromAddr, toAddr, amtVa
           }
         }
       } catch (localErr) {
-        serverError = localErr?.message || "Local customer wallet send failed";
+        console.warn("Local customer wallet send fallback to backend:", localErr?.message || localErr);
       }
-      if (!serverResult && !serverError) try {
+      if (!serverResult) try {
         const payload = {
           walletId: w?.walletId || "",
           fromAddress: fromAddrResolved,
@@ -4368,7 +4393,7 @@ async function tryCustomerLocalEvmSend(walletObj, asset, fromAddr, toAddr, amtVa
         serverError = netErr?.message || "Network error";
       }
 
-      const rawBalVal = Number(asset?.balance ?? asset?.availableBalance ?? asset?.amount ?? NaN);
+      const rawBalVal = Number(matchR?.balance ?? asset?.balance ?? asset?.availableBalance ?? asset?.amount ?? NaN);
       const hasKnownBal = Number.isFinite(rawBalVal) && rawBalVal >= 0;
       const feeNum = Number(commission || 0) || 0;
       const amtNum = Number(amount || 0) || 0;
@@ -4383,14 +4408,14 @@ async function tryCustomerLocalEvmSend(walletObj, asset, fromAddr, toAddr, amtVa
         serverResult?.data?.txHash ||
         "";
       const cleanRawHash = String(rawHash || "").trim();
-      const hasValidHash = cleanRawHash.length >= 16;
-      const hasBroadcastSignal = Boolean(!overBalanceOrGas && !serverError && (hasValidHash || serverResult?.ok === true || serverResult?.success === true));
+      const hasValidHash = /^0x[a-fA-F0-9]{64}$/.test(cleanRawHash) || cleanRawHash.length >= 24;
+      const explicitBroadcastOk = Boolean(serverResult && (serverResult.txHash || serverResult.hash || serverResult.signature) && (serverResult.ok === true || serverResult.success === true || serverResult.broadcasted === true || serverResult.txRecord?.txHash));
+      const hasBroadcastSignal = Boolean(!overBalanceOrGas && !serverError && hasValidHash && explicitBroadcastOk);
       const txHash = hasBroadcastSignal ? cleanRawHash : "";
+      const reasonDetail = serverError || (serverResult && (serverResult.error || serverResult.message || serverResult.warning)) || (!hasValidHash ? "No valid on-chain tx hash returned" : "On-chain broadcast not confirmed");
       const noteMsg = hasBroadcastSignal
         ? ""
-        : (overBalanceOrGas
-            ? "Insufficient balance / gas fee"
-            : (serverError || (serverResult && (serverResult.error || serverResult.message || serverResult.warning)) || "Transaction not broadcast"));
+        : (overBalanceOrGas ? "Insufficient balance / gas fee" : reasonDetail);
       const finalStatus = hasBroadcastSignal ? "Success" : "Failed";
 
       if (txHash && typeof state === "object" && state) {
@@ -5124,9 +5149,9 @@ async function tryCustomerLocalEvmSend(walletObj, asset, fromAddr, toAddr, amtVa
     }
 
     function launchExchangeBuyLink() {
-      const sym = encodeURIComponent(document.getElementById("buy-symbol-sel")?.value || "BNB");
+      const sym = encodeURIComponent(document.getElementById("buy-symbol-sel")?.value || "DMXC");
       closeModal();
-      openUrlInAppBrowser(`https://dimexchain-coder.github.io/dimex/?asset=${sym}`);
+      openUrlInAppBrowser(`https://dimexchain-coder.github.io/dimex/?asset=${sym}&mode=bridge`);
     }
 
     // --- SWAP: From shows only assets with balance; To shows all assets (Manage Coins / combined) with logo & details ---
